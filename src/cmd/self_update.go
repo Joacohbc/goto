@@ -3,12 +3,10 @@ package cmd
 import (
 	"fmt"
 	"goto/src/core"
-	"runtime"
 
 	"github.com/spf13/cobra"
 )
 
-// UpdateBinaryCmd represents the update command for the binary itself
 var UpdateBinaryCmd = &cobra.Command{
 	Use:   "update-goto",
 	Short: "Update goto to the latest version",
@@ -23,14 +21,7 @@ func init() {
 }
 
 func updateBinary() {
-	goos := runtime.GOOS
-	if goos == "windows" {
-		fmt.Println("Self-update is not supported on Windows.")
-		return
-	}
-
 	handler := core.NewMessageHandler(func(msg core.Message) {
-		// Por ahora imprimimos todos los niveles igual, sin emojis
 		fmt.Print(msg.Content)
 	})
 
