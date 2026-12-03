@@ -306,3 +306,23 @@ func TestSaveGPathsFile_AtomicAndPermissions(t *testing.T) {
 		t.Errorf("Expected no leftover temp files, found %d entries", len(entries))
 	}
 }
+
+func TestGotoPathStringAndBackupDefaults(t *testing.T) {
+	gp := gpath.GotoPath{Path: "/tmp/example", Abbreviation: "ex"}
+	if got := gp.String(); got != "\"/tmp/example\" - ex" {
+		t.Errorf("String() = %q, want %q", got, "\"/tmp/example\" - ex")
+	}
+
+	backupPath := utils.GetDefaultBackupFilePath()
+	if !strings.HasSuffix(backupPath, ".backup") {
+		t.Errorf("GetDefaultBackupFilePath() = %q, want .backup suffix", backupPath)
+	}
+
+	if err := gpath.SaveGPathsFileExclusive(nil, filepath.Join(t.TempDir(), "empty.json")); err == nil {
+		t.Error("Expected error for empty gpaths in SaveGPathsFileExclusive")
+	}
+
+	if err := gpath.SaveGPathsFileExclusive([]gpath.GotoPath{gp}, "/non/existent/dir/bkp.json"); err == nil {
+		t.Error("Expected error for non-existent dir in SaveGPathsFileExclusive")
+	}
+}
