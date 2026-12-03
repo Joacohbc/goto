@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"goto/src/core"
 	"goto/src/utils"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,16 +12,70 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// InitCmd represents the init command
 var InitCmd = &cobra.Command{
 	Use:   "init",
 	Short: "Initialize goto configuration and shell alias",
-	Long:  `Initialize the .config directory, goto-path.json, and generate alias.sh. It also adds the alias to your shell configuration.`,
+	Long:  `Initialize the .config directory, goto-paths.json, and generate alias.sh. It also adds the alias to your shell configuration.`,
 	Args:  cobra.NoArgs,
 	Run:   runInit,
 }
 
-func runInit(cmd *cobra.Command, args []string) {
+func writeCompletionFile(targetPath string, generate func(io.Writer) error) error {
+	f, err := os.OpenFile(targetPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	if err := generate(f); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func generateCompletions(configDir string) error {
+	if err := os.MkdirAll(configDir, 0700); err != nil {
+		return fmt.Errorf("failed to create config directory for completions: %w", err)
+	}
+
+	if err := writeCompletionFile(filepath.Join(configDir, "completion.bash"), func(w io.Writer) error {
+		return RootCmd.GenBashCompletionV2(w, true)
+	}); err != nil {
+		return fmt.Errorf("failed to generate bash completion: %w", err)
+	}
+
+	if err := writeCompletionFile(filepath.Join(configDir, "completion.zsh"), RootCmd.GenZshCompletion); err != nil {
+		return fmt.Errorf("failed to generate zsh completion: %w", err)
+	}
+
+	genFish := func(w io.Writer) error {
+		return RootCmd.GenFishCompletion(w, true)
+	}
+	if err := writeCompletionFile(filepath.Join(configDir, "completion.fish"), genFish); err != nil {
+		return fmt.Errorf("failed to generate fish completion: %w", err)
+	}
+
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+
+	fishUserCompDir := filepath.Join(homeDir, ".config", "fish", "completions")
+	if strings.Contains(os.Getenv("SHELL"), "fish") {
+		if err := os.MkdirAll(fishUserCompDir, 0700); err != nil {
+			return fmt.Errorf("failed to create fish completions directory: %w", err)
+		}
+	}
+
+	if _, err := os.Stat(fishUserCompDir); err == nil {
+		if err := writeCompletionFile(filepath.Join(fishUserCompDir, "goto.fish"), genFish); err != nil {
+			return fmt.Errorf("failed to install user fish completion: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func runInit(cmd *cobra.Command, _ []string) {
 	noCdAlias, err := cmd.Flags().GetBool("no-cd-alias")
 	cobra.CheckErr(err)
 
@@ -32,55 +87,7 @@ func runInit(cmd *cobra.Command, args []string) {
 	handler.CloseAndWait()
 
 	cobra.CheckErr(err)
-
-	// After successful initialization, generate autocompletion files
-	configDir := utils.GetConfigDir()
-
-	// Ensure config directory exists
-	if err := os.MkdirAll(configDir, 0755); err != nil {
-		cobra.CheckErr(fmt.Errorf("failed to create config directory for completions: %w", err))
-	}
-
-	bashCompFile := filepath.Join(configDir, "completion.bash")
-	zshCompFile := filepath.Join(configDir, "completion.zsh")
-	fishCompFile := filepath.Join(configDir, "completion.fish")
-
-	// Generate Bash completion
-	if f, err := os.Create(bashCompFile); err == nil {
-		_ = RootCmd.GenBashCompletion(f)
-		f.Close()
-	}
-
-	// Generate Zsh completion
-	if f, err := os.Create(zshCompFile); err == nil {
-		_ = RootCmd.GenZshCompletion(f)
-		f.Close()
-	}
-
-	// Generate Fish completion
-	if f, err := os.Create(fishCompFile); err == nil {
-		_ = RootCmd.GenFishCompletion(f, true)
-		f.Close()
-	}
-
-	// Also attempt to copy fish completion to ~/.config/fish/completions/goto.fish if the folder exists
-	if homeDir, err := os.UserHomeDir(); err == nil {
-		fishUserCompDir := filepath.Join(homeDir, ".config", "fish", "completions")
-		shell := os.Getenv("SHELL")
-
-		// If Fish is the active shell, ensure the completions directory exists
-		if strings.Contains(shell, "fish") {
-			_ = os.MkdirAll(fishUserCompDir, 0755)
-		}
-
-		if _, err := os.Stat(fishUserCompDir); err == nil {
-			fishUserCompFile := filepath.Join(fishUserCompDir, "goto.fish")
-			if f, err := os.Create(fishUserCompFile); err == nil {
-				_ = RootCmd.GenFishCompletion(f, true)
-				f.Close()
-			}
-		}
-	}
+	cobra.CheckErr(generateCompletions(utils.GetConfigDir()))
 }
 
 func init() {

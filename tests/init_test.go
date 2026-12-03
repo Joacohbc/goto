@@ -41,8 +41,11 @@ func TestInitializeConfig(t *testing.T) {
 	}
 	f.Close()
 
-	// Re-initialize utils to pick up new HOME
-	utils.SetupConfigFile()
+	// Re-initialize utils to pick up new HOME and restore on cleanup
+	defer func() {
+		_ = utils.SetupConfigFile()
+	}()
+	_ = utils.SetupConfigFile()
 
 	// Mock channel
 	msgChan := make(chan core.Message, 100)
@@ -119,7 +122,10 @@ func TestInitializeConfig_Shells(t *testing.T) {
 			defer os.Setenv("XDG_CONFIG_HOME", oldXDG)
 			os.Unsetenv("XDG_CONFIG_HOME")
 
-			utils.SetupConfigFile()
+			defer func() {
+				_ = utils.SetupConfigFile()
+			}()
+			_ = utils.SetupConfigFile()
 
 			rcPath := ""
 			if tc.preCreate {
@@ -177,6 +183,9 @@ func TestInitializeConfig_Shells(t *testing.T) {
 			}
 
 			contentAfterUpdateStr := string(contentAfterUpdate)
+			if contentAfterUpdateStr != contentStr {
+				t.Errorf("second InitializeConfig was not byte-identical for %s:\nbefore: %q\nafter:  %q", tc.shellName, contentStr, contentAfterUpdateStr)
+			}
 			if strings.Count(contentAfterUpdateStr, "# >>> goto initialize >>>") != 1 {
 				t.Errorf("expected exactly 1 sentinel block, got %d", strings.Count(contentAfterUpdateStr, "# >>> goto initialize >>>"))
 			}
@@ -259,7 +268,7 @@ func TestInitializeConfig_AliasScriptBehavior(t *testing.T) {
 		`OUTPUT=$("$GOTO_FILE" "$@")`,
 		`EXIT_CODE=$?`,
 		`command cd "$@"`,
-		`command cd "$OUTPUT" || return $?`,
+		`command cd -- "$OUTPUT" || return $?`,
 		`[ -t 1 ]`,
 		`GOTO_NO_CD_ALIAS`,
 		`CLAUDECODE`,

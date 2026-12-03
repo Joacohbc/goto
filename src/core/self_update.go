@@ -149,7 +149,7 @@ func UpdateBinaryWithOptions(msgChan chan<- Message, currentVersion string, opts
 		return err
 	}
 
-	if err := os.Chmod(tmpFilePath, 0755); err != nil {
+	if err := os.Chmod(tmpFilePath, 0700); err != nil {
 		return fmt.Errorf("failed to set executable permissions: %w", err)
 	}
 
@@ -295,11 +295,11 @@ func downloadToWriter(w io.Writer, rawURL string, client *http.Client) error {
 	return err
 }
 
-func DownloadFile(dstPath string, rawURL string) error {
+func DownloadFile(dstPath, rawURL string) error {
 	return DownloadFileWithClient(dstPath, rawURL, defaultDownloadClient())
 }
 
-func DownloadFileWithClient(dstPath string, rawURL string, client *http.Client) error {
+func DownloadFileWithClient(dstPath, rawURL string, client *http.Client) error {
 	if err := validateHTTPSURL(rawURL); err != nil {
 		return err
 	}
@@ -323,7 +323,7 @@ func DownloadFileWithClient(dstPath string, rawURL string, client *http.Client) 
 		return err
 	}
 
-	return os.Chmod(dstPath, 0755)
+	return os.Chmod(dstPath, 0700)
 }
 
 type semVer struct {
