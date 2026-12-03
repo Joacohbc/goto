@@ -419,3 +419,32 @@ pwd
 		}
 	})
 }
+
+func TestInitializeConfig_FreshDirAndRC(t *testing.T) {
+	tmpHome := t.TempDir()
+	t.Setenv("HOME", tmpHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmpHome, "custom-xdg"))
+	t.Setenv("SHELL", "/bin/bash")
+
+	defer func() {
+		_ = utils.SetupConfigFile()
+	}()
+	_ = utils.SetupConfigFile()
+
+	configDir := utils.GetConfigDir()
+	if err := os.RemoveAll(configDir); err != nil {
+		t.Fatal(err)
+	}
+
+	msgChan := make(chan core.Message, 100)
+	if err := core.InitializeConfig(msgChan, true); err != nil {
+		t.Fatalf("InitializeConfig on fresh dir/RC failed: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(tmpHome, ".bashrc")); err != nil {
+		t.Errorf("expected .bashrc to be created: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(configDir, "alias.sh")); err != nil {
+		t.Errorf("expected alias.sh to be created: %v", err)
+	}
+}

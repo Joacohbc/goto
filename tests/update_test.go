@@ -278,6 +278,19 @@ func TestUpdateInvalidMode(t *testing.T) {
 	if err == nil {
 		t.Error("Expected error for invalid mode")
 	}
+
+	if err := core.UpdatePath("ip", "", "", 999, ".", false); err == nil {
+		t.Error("Expected error for out-of-bounds index in ip mode")
+	}
+	if err := core.UpdatePath("pp", ".", "", -1, "/non/existent/target", false); err == nil {
+		t.Error("Expected error for invalid new path in pp mode")
+	}
+	if err := core.UpdatePath("pa", ".", "", -1, "123", false); err == nil {
+		t.Error("Expected error for numeric abbreviation in pa mode")
+	}
+	if err := core.UpdatePath("pi", ".", "", -1, "999", false); err == nil {
+		t.Error("Expected error for out-of-bounds swap index in pi mode")
+	}
 }
 
 func TestPreRunUpdate_NoArgsNoMode(t *testing.T) {
