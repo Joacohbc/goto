@@ -483,8 +483,8 @@ func TestUpdateBinary(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to stat updated binary: %v", err)
 		}
-		if info.Mode().Perm() != 0755 {
-			t.Errorf("binary permissions = %o; want 0755", info.Mode().Perm())
+		if info.Mode().Perm() != 0700 {
+			t.Errorf("binary permissions = %o; want 0700", info.Mode().Perm())
 		}
 
 		assertNoTempArtifacts(t, tmpDir)

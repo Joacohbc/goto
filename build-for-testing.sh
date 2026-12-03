@@ -9,7 +9,7 @@ echo "Goto binary compiled successfully."
 
 echo ""
 echo "=== 2. Running uninstall.sh to clean up previous installations ==="
-if [ -f "./uninstall.sh" ]; then
+if [[ -f "./uninstall.sh" ]]; then
     # Run the uninstallation script
     # We can pass 'y' automatically to remove configuration or let the user choose
     ./uninstall.sh
@@ -28,7 +28,7 @@ cp ./goto "${BINARY_PATH}"
 chmod +x "${BINARY_PATH}"
 
 # Detect shell
-if [ -n "$SHELL" ]; then
+if [[ -n "$SHELL" ]]; then
     DETECTED_SHELL=$(basename "$SHELL")
 else
     DETECTED_SHELL="profile (default)"

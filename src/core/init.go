@@ -3,17 +3,25 @@ package core
 import (
 	"fmt"
 	"goto/src/utils"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 )
 
-// InitializeConfig sets up the configuration directory, binary, and shell alias.
+const (
+	sentinelStart = "# >>> goto initialize >>>"
+	sentinelEnd   = "# <<< goto initialize <<<"
+)
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
 func InitializeConfig(msgChan chan<- Message, noCdAlias bool) error {
 	notifier := NewNotifier(msgChan)
-	goos := runtime.GOOS
-	if goos == "windows" {
+	if runtime.GOOS == "windows" {
 		return fmt.Errorf("initialization is not supported on Windows")
 	}
 
@@ -37,14 +45,34 @@ func InitializeConfig(msgChan chan<- Message, noCdAlias bool) error {
 
 func ensureConfigDir(configDir string, notifier *Notifier) error {
 	if _, err := os.Stat(configDir); os.IsNotExist(err) {
-		if err := os.MkdirAll(configDir, 0755); err != nil {
+		if err := os.MkdirAll(configDir, 0700); err != nil {
 			return fmt.Errorf("failed to create config dir: %w", err)
 		}
 		notifier.Success("Config directory created.")
-	} else {
-		notifier.Info("Config directory already exists.")
+		return nil
 	}
+	notifier.Info("Config directory already exists.")
 	return nil
+}
+
+func copyFileStream(srcPath, dstPath string, perm os.FileMode) error {
+	src, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+
+	dst, err := os.OpenFile(dstPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		return err
+	}
+
+	return dst.Close()
 }
 
 func installBinary(configDir string, notifier *Notifier) (string, error) {
@@ -59,21 +87,15 @@ func installBinary(configDir string, notifier *Notifier) (string, error) {
 	}
 
 	targetExe := filepath.Join(configDir, "goto.bin")
-
-	if exePath != targetExe {
-		input, err := os.ReadFile(exePath)
-		if err != nil {
-			return "", err
-		}
-
-		err = os.WriteFile(targetExe, input, 0755)
-		if err != nil {
-			return "", err
-		}
-		notifier.Success("Copied binary to %s", targetExe)
-		return targetExe, nil
+	if exePath == targetExe {
+		return exePath, nil
 	}
-	return exePath, nil
+
+	if err := copyFileStream(exePath, targetExe, 0700); err != nil {
+		return "", err
+	}
+	notifier.Success("Copied binary to %s", targetExe)
+	return targetExe, nil
 }
 
 func generateAliasFile(configDir, exePath string, noCdAlias bool, notifier *Notifier) (string, error) {
@@ -92,8 +114,12 @@ fi
 		notifier.Info("Skipped 'cd' alias generation (--no-cd-alias).")
 	}
 
+	quotedExe := shellQuote(exePath)
+	quotedBashComp := shellQuote(filepath.Join(configDir, "completion.bash"))
+	quotedZshComp := shellQuote(filepath.Join(configDir, "completion.zsh"))
+
 	aliasContent := fmt.Sprintf(`#!/bin/bash
-GOTO_FILE="%s"
+GOTO_FILE=%s
 #GOTO FUNC
 goto() {
     if [ $# -eq 0 ] || [ "$1" = "-" ] || [ "$1" = "--" ] || [ "$1" = "-P" ] || [ "$1" = "-L" ]; then
@@ -106,7 +132,7 @@ goto() {
 
     # If exit code is 2, the program returned a gpath successfully
     if [ "$EXIT_CODE" -eq 2 ]; then
-        command cd "$OUTPUT" || return $?
+        command cd -- "$OUTPUT" || return $?
         if [ -t 1 ]; then
             echo "Go to: $OUTPUT"
         fi
@@ -121,105 +147,111 @@ goto() {
 
 # Source shell completions if they exist
 if [ -n "${BASH_VERSION:-}" ]; then
-    if [ -f "%s/completion.bash" ]; then
-        source "%s/completion.bash"
+    if [ -f %s ]; then
+        source %s
     fi
 elif [ -n "${ZSH_VERSION:-}" ]; then
-    if [ -f "%s/completion.zsh" ]; then
-        source "%s/completion.zsh"
+    if [ -f %s ]; then
+        source %s
     fi
 fi
-`, exePath, cdAliasBlock, configDir, configDir, configDir, configDir)
+`, quotedExe, cdAliasBlock, quotedBashComp, quotedBashComp, quotedZshComp, quotedZshComp)
 
 	aliasFile := filepath.Join(configDir, "alias.sh")
-	err := os.WriteFile(aliasFile, []byte(aliasContent), 0644)
-	if err != nil {
+	if err := os.WriteFile(aliasFile, []byte(aliasContent), 0600); err != nil {
 		return "", err
 	}
 	notifier.Success("Generated %s", aliasFile)
 	return aliasFile, nil
 }
 
+func resolveShellRC(shell, homeDir string) (string, string, error) {
+	switch {
+	case strings.Contains(shell, "zsh"):
+		return filepath.Join(homeDir, ".zshrc"), "source", nil
+	case strings.Contains(shell, "bash"):
+		return filepath.Join(homeDir, ".bashrc"), "source", nil
+	case strings.Contains(shell, "fish"):
+		return filepath.Join(homeDir, ".config", "fish", "config.fish"), "source", nil
+	case strings.Contains(shell, "dash"):
+		return filepath.Join(homeDir, ".profile"), ".", nil
+	case strings.Contains(shell, "tcsh"):
+		return filepath.Join(homeDir, ".tcshrc"), "source", nil
+	case strings.Contains(shell, "csh"):
+		return filepath.Join(homeDir, ".cshrc"), "source", nil
+	case strings.Contains(shell, "ksh"):
+		return filepath.Join(homeDir, ".kshrc"), ".", nil
+	case strings.HasSuffix(shell, "/sh") || shell == "sh":
+		return filepath.Join(homeDir, ".profile"), ".", nil
+	default:
+		return "", "", fmt.Errorf("unsupported shell: %s", shell)
+	}
+}
+
+func formatDisplayRC(shellRC, homeDir string) string {
+	if homeDir != "" && strings.HasPrefix(shellRC, homeDir) {
+		return "~" + strings.TrimPrefix(shellRC, homeDir)
+	}
+	return shellRC
+}
+
+func upsertSentinelBlock(existing, sourceBlock string) (string, bool) {
+	startIndex := strings.Index(existing, sentinelStart)
+	endMarkerIndex := strings.Index(existing, sentinelEnd)
+	if startIndex != -1 && endMarkerIndex != -1 && startIndex < endMarkerIndex {
+		endIndex := endMarkerIndex + len(sentinelEnd)
+		rest := strings.TrimPrefix(existing[endIndex:], "\n")
+		return existing[:startIndex] + sourceBlock + rest, true
+	}
+
+	if len(existing) > 0 && !strings.HasSuffix(existing, "\n") {
+		return existing + "\n" + sourceBlock, false
+	}
+	return existing + sourceBlock, false
+}
+
 func configureShell(aliasFile string, notifier *Notifier) error {
-	shell := os.Getenv("SHELL")
-	var shellRC string
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
 
-	if strings.Contains(shell, "zsh") {
-		shellRC = filepath.Join(homeDir, ".zshrc")
-	} else if strings.Contains(shell, "bash") {
-		shellRC = filepath.Join(homeDir, ".bashrc")
-	} else if strings.Contains(shell, "fish") {
-		shellRC = filepath.Join(homeDir, ".config", "fish", "config.fish")
-	} else if strings.Contains(shell, "dash") {
-		shellRC = filepath.Join(homeDir, ".profile")
-	} else if strings.Contains(shell, "tcsh") {
-		shellRC = filepath.Join(homeDir, ".tcshrc")
-	} else if strings.Contains(shell, "csh") {
-		shellRC = filepath.Join(homeDir, ".cshrc")
-	} else if strings.Contains(shell, "ksh") {
-		shellRC = filepath.Join(homeDir, ".kshrc")
-	} else if strings.HasSuffix(shell, "/sh") || shell == "sh" {
-		shellRC = filepath.Join(homeDir, ".profile")
-	} else {
-		return fmt.Errorf("unsupported shell: %s", shell)
-	}
-
-	f, err := os.OpenFile(shellRC, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	content, err := os.ReadFile(shellRC)
+	shellRC, sourceKeyword, err := resolveShellRC(os.Getenv("SHELL"), homeDir)
 	if err != nil {
 		return err
 	}
 
-	userRC := shellRC
-	if homeDir != "" {
-		if strings.HasPrefix(shellRC, homeDir) {
-			userRC = "~" + strings.TrimPrefix(shellRC, homeDir)
-		}
+	if err := os.MkdirAll(filepath.Dir(shellRC), 0700); err != nil {
+		return err
 	}
 
-	sourceCmd := fmt.Sprintf("source %s", aliasFile)
-	sentinelStart := "# >>> goto initialize >>>"
-	sentinelEnd := "# <<< goto initialize <<<"
-	sourceBlock := fmt.Sprintf("%s\n# !! Contents within this block are managed by 'goto init' !!\n%s\n%s\n", sentinelStart, sourceCmd, sentinelEnd)
-
-	contentStr := string(content)
-	if strings.Contains(contentStr, sentinelStart) && strings.Contains(contentStr, sentinelEnd) {
-		// Update the existing sentinel block
-		startIndex := strings.Index(contentStr, sentinelStart)
-		endIndex := strings.Index(contentStr, sentinelEnd) + len(sentinelEnd)
-
-		if startIndex < endIndex {
-			newContent := contentStr[:startIndex] + sourceBlock + contentStr[endIndex:]
-			err = os.WriteFile(shellRC, []byte(newContent), 0644)
-			if err != nil {
-				return err
-			}
-			notifier.Info("Updated source block in %s", userRC)
-			notifier.Success("\nTo activate goto in your current shell session, please run:\n    source %s", userRC)
-			return nil
-		}
-	}
-
-	// Otherwise, append the source block
-	// Ensure file ends with a newline before appending to prevent merging lines
-	if len(content) > 0 && content[len(content)-1] != '\n' {
-		if _, err := f.WriteString("\n"); err != nil {
+	perm := os.FileMode(0600)
+	var existing string
+	if info, err := os.Stat(shellRC); err == nil {
+		perm = info.Mode().Perm()
+		data, err := os.ReadFile(shellRC)
+		if err != nil {
 			return err
 		}
-	}
-	if _, err := f.WriteString(sourceBlock); err != nil {
+		existing = string(data)
+	} else if !os.IsNotExist(err) {
 		return err
 	}
-	notifier.Success("Added source command block to %s", userRC)
+
+	sourceCmd := fmt.Sprintf("%s %s", sourceKeyword, shellQuote(aliasFile))
+	sourceBlock := fmt.Sprintf("%s\n# !! Contents within this block are managed by 'goto init' !!\n%s\n%s\n", sentinelStart, sourceCmd, sentinelEnd)
+
+	updatedContent, wasUpdated := upsertSentinelBlock(existing, sourceBlock)
+	if err := os.WriteFile(shellRC, []byte(updatedContent), perm); err != nil {
+		return err
+	}
+
+	userRC := formatDisplayRC(shellRC, homeDir)
+	if wasUpdated {
+		notifier.Info("Updated source block in %s", userRC)
+	} else {
+		notifier.Success("Added source command block to %s", userRC)
+	}
 	notifier.Success("\nTo activate goto in your current shell session, please run:\n    source %s", userRC)
 	return nil
 }

@@ -27,11 +27,11 @@ Definido en [src/core/self_update.go](file:///home/joaco/projects/goto/src/core/
 - Exige el esquema **`https://`** en la URL de descarga del binario antes de realizar la petición o crear archivos locales.
 - Resuelve enlaces simbólicos del ejecutable actual con `filepath.EvalSymlinks(currentExe)` y descarga el nuevo binario en un archivo temporal privado en el **mismo directorio** mediante `os.CreateTemp(filepath.Dir(currentExe), ".goto-update-*")` (modo inicial `0600`), limpiándolo siempre con `defer os.Remove(tmpFilePath)` si algo falla.
 - **Verificación de checksum**: cuando el asset de GitHub expone `digest`, exige el prefijo `sha256:` y compara el hash SHA-256 calculado en streaming contra el esperado (`VerifyDigest`). Cualquier formato desconocido o discrepancia aborta la actualización antes de tocar el binario instalado. Si el `digest` está vacío, emite una advertencia explícita mediante `notifier.Warning(...)`.
-- Aplica permisos `0755` al archivo temporal verificando el error de `os.Chmod` y reemplaza el ejecutable de forma atómica con `os.Rename(tmpFilePath, currentExe)` (sin eliminar previamente el binario existente).
+- Aplica permisos `0700` al archivo temporal verificando el error de `os.Chmod` y reemplaza el ejecutable de forma atómica con `os.Rename(tmpFilePath, currentExe)` (sin eliminar previamente el binario existente).
 
 ## 4. Integración segura con la shell
 
 - `alias.sh` usa el protocolo de código de salida `2` en lugar de `eval`, pasando argumentos y salida entre comillas (`"$GOTO_FILE" "$@"`, `command cd "$OUTPUT"`) para manejar rutas con espacios sin ejecutar código arbitrario ni caer en recursión de alias.
 - `alias.sh` usa expansiones seguras bajo `set -u` (`${VAR:-}`), solo imprime `Go to: $OUTPUT` cuando `stdout` es un TTY (`[ -t 1 ]`) y solo habilita `alias cd="goto"` en terminales interactivas humanas (excluyendo shells sin TTY, CI y agentes de código, además del opt-out `GOTO_NO_CD_ALIAS=1` y la bandera `goto init --no-cd-alias`).
-- `configureShell` ([src/core/init.go](file:///home/joaco/projects/goto/src/core/init.go)) y `uninstall.sh` acotan sus ediciones a los delimitadores `# >>> goto initialize >>>` y `# <<< goto initialize <<<`, evitando corromper el resto del archivo RC del usuario.
-- Al modificar `alias.sh`, `install.sh` o `uninstall.sh`, mantener comillas dobles en expansiones de variables y `set -e` en los scripts de instalación/desinstalación.
+- `configureShell` ([src/core/init.go](file:///home/joaco/projects/goto/src/core/init.go)) y `uninstall.sh` acotan sus ediciones a los delimitadores `# >>> goto initialize >>>` y `# <<< goto initialize <<<`, preservando los permisos originales del archivo RC y escapando las rutas con comillas simples (`shellQuote`).
+- `install.sh`, `uninstall.sh` y `build.sh` usan `set -euo pipefail`, comillas dobles en expansiones de variables y `install.sh` descarga con `curl -fsSL` verificando el digest `sha256:` cuando el release lo expone.

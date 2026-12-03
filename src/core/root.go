@@ -8,7 +8,7 @@ import (
 )
 
 // ResolvePath resolves the target path based on arguments and flags.
-func ResolvePath(args []string, onlyDirectory bool, useTemporal bool) (string, error) {
+func ResolvePath(args []string, onlyDirectory, useTemporal bool) (string, error) {
 	rawPath := ""
 	if len(args) > 0 {
 		rawPath = args[0]
