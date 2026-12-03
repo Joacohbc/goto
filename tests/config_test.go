@@ -147,7 +147,7 @@ func TestGetSecureTempFile_Security(t *testing.T) {
 		if err := os.Mkdir(realDir, 0700); err != nil {
 			t.Fatal(err)
 		}
-		linkDir := filepath.Join(tempDir, "goto-cli")
+		linkDir := filepath.Join(tempDir, utils.TESTING_TEMP_DIR_NAME)
 		if err := os.Symlink(realDir, linkDir); err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +168,7 @@ func TestGetSecureTempFile_Security(t *testing.T) {
 		}
 		defer os.RemoveAll(tempDir)
 
-		dir := filepath.Join(tempDir, "goto-cli")
+		dir := filepath.Join(tempDir, utils.TESTING_TEMP_DIR_NAME)
 		// Create with 0755
 		if err := os.Mkdir(dir, 0755); err != nil {
 			t.Fatal(err)

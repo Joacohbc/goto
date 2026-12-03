@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var VersionGoto = "unknown"
+var VersionGoto = "2.6.1-dev"
 
 // VersionCmd represents the version command
 var VersionCmd = &cobra.Command{

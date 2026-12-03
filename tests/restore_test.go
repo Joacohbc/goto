@@ -99,3 +99,56 @@ func TestRestore_ReadError(t *testing.T) {
 		t.Error("Expected error when file is unreadable")
 	}
 }
+
+func TestRestore_RejectsInvalidDomainEntries(t *testing.T) {
+	_, cleanup := resetConfigFile(t, false)
+	defer cleanup()
+
+	validDir := t.TempDir()
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{"numeric abbreviation", `[{"path":"` + validDir + `","abbreviation":"0"}]`},
+		{"whitespace abbreviation", `[{"path":"` + validDir + `","abbreviation":"my docs"}]`},
+		{"non-existent path", `[{"path":"/non/existent/restore/dir","abbreviation":"bad"}]`},
+		{"empty list", `[]`},
+		{"duplicate abbreviation", `[{"path":"` + validDir + `","abbreviation":"dup"},{"path":"` + os.TempDir() + `","abbreviation":"dup"}]`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			backupFile := filepath.Join(t.TempDir(), "bad.json")
+			if err := os.WriteFile(backupFile, []byte(tc.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := core.RestoreGPaths(backupFile, false); err == nil {
+				t.Errorf("Expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
+
+func TestRestore_Temporal(t *testing.T) {
+	_, cleanup := resetConfigFile(t, true)
+	defer cleanup()
+
+	validDir := t.TempDir()
+	backupFile := filepath.Join(t.TempDir(), "temporal.json")
+	content := `[{"path":"` + validDir + `","abbreviation":"tmprestored"}]`
+	if err := os.WriteFile(backupFile, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := core.RestoreGPaths(backupFile, true); err != nil {
+		t.Fatalf("Temporal restore failed: %v", err)
+	}
+
+	gpaths, err := utils.LoadGPaths(true)
+	if err != nil {
+		t.Fatalf("Failed to load temporal paths: %v", err)
+	}
+	if len(gpaths) != 1 || gpaths[0].Abbreviation != "tmprestored" {
+		t.Errorf("Unexpected temporal paths after restore: %+v", gpaths)
+	}
+}

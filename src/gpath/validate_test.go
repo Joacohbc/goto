@@ -62,6 +62,7 @@ func TestValidPath(t *testing.T) {
 		{"blank space path", "   ", true},
 		{"non-existent path", "/non/existent/path/at/all", true},
 		{"path is a file", tmpFile.Name(), true},
+		{"tilde home directory", "~", false},
 	}
 
 	for _, tt := range tests {
@@ -90,6 +91,9 @@ func TestValidAbbreviation(t *testing.T) {
 		{"empty abbreviation", "", true},
 		{"blank space abbreviation", "   ", true},
 		{"contains space", "my work", true},
+		{"contains tab", "my\twork", true},
+		{"contains newline", "my\nwork", true},
+		{"contains unicode space", "my\u00a0work", true},
 		{"is a number", "123", true},
 	}
 

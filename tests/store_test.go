@@ -1,12 +1,14 @@
 package tests
 
 import (
+	"errors"
 	"fmt"
 	"goto/src/gpath"
 	"goto/src/utils"
 	"os"
-	"os/user"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -115,6 +117,9 @@ func TestLoadGPathsFile_NonExistent(t *testing.T) {
 	if err == nil {
 		t.Error("Expected error when loading non-existent file")
 	}
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Expected wrapped os.ErrNotExist, got %v", err)
+	}
 }
 
 func TestSaveGPathsFile_InvalidDir(t *testing.T) {
@@ -211,24 +216,16 @@ func TestCreateGotoPathsFile_MkdirError(t *testing.T) {
 }
 
 func TestStorage_Permissions(t *testing.T) {
-	// Determine the path used by getSecureTempFile fallback
-	u, err := user.Current()
-	if err != nil {
-		t.Skip("Cannot get current user, skipping permissions test")
-	}
-	dir := filepath.Join(os.TempDir(), "goto-cli-"+u.Uid)
+	uid := strconv.Itoa(os.Getuid())
+	dir := filepath.Join(os.TempDir(), utils.TESTING_TEMP_DIR_NAME+"-"+uid)
 
-	// Ensure it doesn't exist
 	os.RemoveAll(dir)
 
-	// Create with wrong permissions (0777)
 	if err := os.Mkdir(dir, 0777); err != nil {
 		t.Fatal(err)
 	}
-	// Defer cleanup
 	defer os.RemoveAll(dir)
 
-	// Unset XDG to force fallback
 	oldXDG := os.Getenv("XDG_RUNTIME_DIR")
 	defer func() {
 		if oldXDG != "" {
@@ -236,34 +233,33 @@ func TestStorage_Permissions(t *testing.T) {
 		} else {
 			os.Unsetenv("XDG_RUNTIME_DIR")
 		}
+		utils.SetupConfigFile()
 	}()
 	os.Unsetenv("XDG_RUNTIME_DIR")
 
-	// Call SetupConfigFile -> calls getSecureTempFile
 	utils.SetupConfigFile()
 
-	// check permissions
 	info, err := os.Stat(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Check if only 0700 bits roughly
 	if info.Mode().Perm() != 0700 {
 		t.Errorf("Expected permissions 0700, got %v", info.Mode().Perm())
+	}
+
+	tempPath := utils.GetFilePath(true)
+	if !strings.Contains(tempPath, utils.TESTING_TEMP_DIR_NAME) {
+		t.Errorf("Expected isolated temp dir containing %q, got %q", utils.TESTING_TEMP_DIR_NAME, tempPath)
 	}
 }
 
 func TestStorage_TempDirIsFile(t *testing.T) {
+	uid := strconv.Itoa(os.Getuid())
 	if os.Getenv("TEST_STORAGE_TEMP_IS_FILE") == "1" {
-		// Prepare condition
-		u, err := user.Current()
-		if err != nil {
-			os.Exit(0) // skip
-		}
-		dir := filepath.Join(os.TempDir(), "goto-cli-"+u.Uid)
+		dir := filepath.Join(os.TempDir(), utils.TESTING_TEMP_DIR_NAME+"-"+uid)
 		os.RemoveAll(dir)
 
-		f, err := os.Create(dir) // Create simple file at dir path
+		f, err := os.Create(dir)
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)
@@ -271,17 +267,39 @@ func TestStorage_TempDirIsFile(t *testing.T) {
 		f.Close()
 		defer os.Remove(dir)
 
-		// Unset XDG
 		os.Unsetenv("XDG_RUNTIME_DIR")
 
-		utils.SetupConfigFile() // Should exit because CreateGotoPathsFile fails
+		utils.SetupConfigFile()
 		return
 	}
 	RunExpectedExit(t, "TestStorage_TempDirIsFile", "TEST_STORAGE_TEMP_IS_FILE")
 
-	// Cleanup artifact left by subprocess
-	if u, err := user.Current(); err == nil {
-		dir := filepath.Join(os.TempDir(), "goto-cli-"+u.Uid)
-		os.Remove(dir)
+	dir := filepath.Join(os.TempDir(), utils.TESTING_TEMP_DIR_NAME+"-"+uid)
+	os.Remove(dir)
+}
+
+func TestSaveGPathsFile_AtomicAndPermissions(t *testing.T) {
+	tmpDir := t.TempDir()
+	configPath := filepath.Join(tmpDir, "goto-paths.json")
+
+	paths := []gpath.GotoPath{{Path: tmpDir, Abbreviation: "atomic"}}
+	if err := gpath.SaveGPathsFile(paths, configPath); err != nil {
+		t.Fatalf("SaveGPathsFile failed: %v", err)
+	}
+
+	info, err := os.Stat(configPath)
+	if err != nil {
+		t.Fatalf("Stat failed: %v", err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Errorf("Expected 0600 permissions, got %v", info.Mode().Perm())
+	}
+
+	entries, err := os.ReadDir(tmpDir)
+	if err != nil {
+		t.Fatalf("ReadDir failed: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "goto-paths.json" {
+		t.Errorf("Expected no leftover temp files, found %d entries", len(entries))
 	}
 }

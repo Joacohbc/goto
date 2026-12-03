@@ -2,19 +2,20 @@
 
 Aunque **Goto** es una herramienta CLI local sin servicios de red expuestos, opera sobre el sistema de archivos, archivos RC de la shell y descargas de binarios ejecutables. Sus contratos de seguridad son obligatorios.
 
-## 1. Permisos de archivos de configuración
+## 1. Permisos y atomicidad de archivos de configuración
 
-- `gpath.SaveGPathsFile` ([src/gpath/store.go](file:///home/joaco/projects/goto/src/gpath/store.go)) escribe `goto-paths.json` con permisos estrictos **`0600`** (`os.OpenFile(..., 0600)`), asegurando que solo el usuario propietario pueda leer o modificar sus rutas.
-- Los respaldos generados por `BackupGPaths` utilizan `SaveGPathsFile`, heredando `0600`, y **rechazan sobrescribir** archivos existentes (`os.Stat`).
+- `gpath.SaveGPathsFile` ([src/gpath/store.go](file:///home/joaco/projects/goto/src/gpath/store.go)) escribe `goto-paths.json` de forma **atómica**: crea un archivo temporal en el mismo directorio (`os.CreateTemp`, permisos **`0600`**), ejecuta `Flush()`, `Sync()`, `Close()` y reemplaza el archivo destino mediante `os.Rename`, evitando truncamiento o corrupción ante fallos intermedios.
+- Los respaldos generados por `BackupGPaths` utilizan `gpath.SaveGPathsFileExclusive` (`os.O_WRONLY|os.O_CREATE|os.O_EXCL`, permisos `0600`), rechazando de forma atómica archivos existentes y enlaces simbólicos rotos sin ventanas TOCTOU.
+- `RestoreGPaths` delega la lectura en `gpath.LoadGPathsFile` y valida cada entrada con `g.Valid()` antes de sobrescribir el almacén.
 
 ## 2. Almacén temporal seguro contra ataques de enlaces simbólicos
 
 Definido en `utils.GetSecureTempFile` y `createAndVerifySecureDir` ([src/utils/storage.go](file:///home/joaco/projects/goto/src/utils/storage.go)):
 
-1. Prioriza `XDG_RUNTIME_DIR` (solo si es una ruta absoluta) creando `<XDG_RUNTIME_DIR>/goto-cli`.
-2. Si `XDG_RUNTIME_DIR` no está disponible, utiliza un directorio por usuario `<os.TempDir()>/goto-cli-<uid>`.
+1. Prioriza `XDG_RUNTIME_DIR` (solo si es una ruta absoluta) creando `<XDG_RUNTIME_DIR>/goto-cli` (en pruebas: `goto-cli-testing`).
+2. Si `XDG_RUNTIME_DIR` no está disponible, utiliza un directorio por usuario `<os.TempDir()>/goto-cli-<uid>` usando `os.Getuid()` en sistemas Unix (en pruebas: `goto-cli-testing-<uid>`).
 3. Crea el directorio de forma atómica con `os.Mkdir(dir, 0700)`.
-4. **Verificación anti-symlink**: inspecciona el directorio con **`os.Lstat(dir)`** (nunca `os.Stat`) para garantizar que no es un enlace simbólico y que efectivamente es un directorio (`info.IsDir()`).
+4. **Verificación anti-symlink y propiedad**: inspecciona el directorio con **`os.Lstat(dir)`** (nunca `os.Stat`) para garantizar que no es un enlace simbólico, que es un directorio (`info.IsDir()`) y que pertenece al UID del usuario actual (`stat.Uid == uint32(os.Getuid())` en Unix).
 5. **Verificación de permisos**: exige `info.Mode().Perm() == 0700`; si difiere, intenta corregirlo con `os.Chmod(dir, 0700)` y falla si no puede garantizarlo.
 
 ## 3. Integridad en auto-actualización (`goto update-goto`)
