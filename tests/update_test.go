@@ -314,6 +314,20 @@ func TestRunUpdate_ModesFlag(t *testing.T) {
 	cmd.UpdateCmd.Run(c, []string{})
 }
 
+func TestPreRunUpdate_PositionalShowAndList(t *testing.T) {
+	for _, arg := range []string{"show", "list"} {
+		t.Run(arg, func(t *testing.T) {
+			c, cleanup := resetConfigFile(t, false)
+			defer cleanup()
+			c.Flags().StringP("modes", "m", "", "")
+			c.Flags().StringP("new", "n", "", "")
+
+			cmd.UpdateCmd.PreRun(c, []string{arg})
+			cmd.UpdateCmd.Run(c, []string{arg})
+		})
+	}
+}
+
 func TestUpdate_PathPath_NotFound(t *testing.T) {
 	_, cleanup := resetConfigFile(t, false)
 	defer cleanup()

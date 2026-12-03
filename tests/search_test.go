@@ -3,7 +3,6 @@ package tests
 import (
 	"goto/src/cmd"
 	"goto/src/core"
-	"goto/src/utils"
 	"os"
 	"testing"
 )
@@ -89,16 +88,31 @@ func TestPreRunSearch_TooManyFlags(t *testing.T) {
 	if os.Getenv("TEST_PRERUN_SEARCH_TOOMANY") == "1" {
 		c, cleanup := resetConfigFile(t, false)
 		defer cleanup()
-		c.Flags().StringP(utils.FlagPath, "p", "", "")
-		c.Flags().StringP(utils.FlagAbbreviation, "a", "", "")
-		c.Flags().Set(utils.FlagPath, ".")
-		c.Flags().Set(utils.FlagAbbreviation, "b")
+		c.Flags().StringP(cmd.FlagPath, "p", "", "")
+		c.Flags().StringP(cmd.FlagAbbreviation, "a", "", "")
+		c.Flags().Set(cmd.FlagPath, ".")
+		c.Flags().Set(cmd.FlagAbbreviation, "b")
 		c.Flags().Set("temporal", "true") // 3 flags
 
 		cmd.SearchCmd.PreRun(c, []string{})
 		return
 	}
 	RunExpectedExit(t, "TestPreRunSearch_TooManyFlags", "TEST_PRERUN_SEARCH_TOOMANY")
+}
+
+func TestPreRunSearch_TwoIdentifierFlags(t *testing.T) {
+	if os.Getenv("TEST_PRERUN_SEARCH_TWO_IDENTIFIERS") == "1" {
+		c, cleanup := resetConfigFile(t, false)
+		defer cleanup()
+		c.Flags().StringP(cmd.FlagPath, "p", "", "")
+		c.Flags().StringP(cmd.FlagAbbreviation, "a", "", "")
+		_ = c.Flags().Set(cmd.FlagPath, ".")
+		_ = c.Flags().Set(cmd.FlagAbbreviation, "b")
+
+		cmd.SearchCmd.PreRun(c, []string{})
+		return
+	}
+	RunExpectedExit(t, "TestPreRunSearch_TwoIdentifierFlags", "TEST_PRERUN_SEARCH_TWO_IDENTIFIERS")
 }
 
 func TestPreRunSearch_JustTemporal(t *testing.T) {
