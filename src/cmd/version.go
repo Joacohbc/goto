@@ -6,12 +6,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var VersionGoto = "2.6.1-dev"
+var VersionGoto = "2.6.2-dev"
 
 // VersionCmd represents the version command
 var VersionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print the version of goto",
+	Args:  cobra.NoArgs,
 	Run:   runVersion,
 }
 

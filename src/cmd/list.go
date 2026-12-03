@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"goto/src/core"
-	"goto/src/utils"
 
 	"github.com/spf13/cobra"
 )
@@ -22,16 +21,16 @@ goto list
 # List all gpaths form temporal file
 goto list -t
 `,
-	Run: runList,
+	Args: cobra.NoArgs,
+	Run:  runList,
 }
 
 func runList(cmd *cobra.Command, _ []string) {
 
-	//Load the goto-paths file to array
-	gpaths, err := core.ListPaths(utils.TemporalFlagPassed(cmd))
+	gpaths, err := core.ListPaths(TemporalFlagPassed(cmd))
 	cobra.CheckErr(err)
 
-	if utils.FlagPassed(cmd, "reverse") { // If the reverse flag is passed
+	if FlagPassed(cmd, "reverse") {
 		for i := range gpaths {
 			fmt.Printf("%v - %s\n", len(gpaths)-i-1, gpaths[len(gpaths)-i-1].String())
 		}

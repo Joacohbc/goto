@@ -7,168 +7,97 @@ import (
 	"strconv"
 )
 
-const msgPathNotExist = "the Path \"%v\" doesn't exist in the goto-paths file"
-const msgAbbvNotExist = "the Abbreviation \"%v\" doesn't exist in the goto-paths file"
+type UpdateModeSpec struct {
+	Long        string
+	Short       string
+	SourceField string
+	TargetField string
+	Description string
+}
 
-// UpdatePath updates a path based on the mode and new value.
+var UpdateModes = []UpdateModeSpec{
+	{Long: "path-path", Short: "pp", SourceField: "path", TargetField: "path", Description: "Update a Path with a new Path"},
+	{Long: "path-abbv", Short: "pa", SourceField: "path", TargetField: "abbv", Description: "Update a Path with a new Abbreviation"},
+	{Long: "path-indx", Short: "pi", SourceField: "path", TargetField: "indx", Description: "Update a Path with a new Index"},
+	{Long: "abbv-path", Short: "ap", SourceField: "abbv", TargetField: "path", Description: "Update an Abbreviation with a new Path"},
+	{Long: "abbv-abbv", Short: "aa", SourceField: "abbv", TargetField: "abbv", Description: "Update an Abbreviation with a new Abbreviation"},
+	{Long: "abbv-indx", Short: "ai", SourceField: "abbv", TargetField: "indx", Description: "Update an Abbreviation with a new Index"},
+	{Long: "indx-path", Short: "ip", SourceField: "indx", TargetField: "path", Description: "Update an Index with a new Path"},
+	{Long: "indx-abbv", Short: "ia", SourceField: "indx", TargetField: "abbv", Description: "Update an Index with a new Abbreviation"},
+	{Long: "indx-indx", Short: "ii", SourceField: "indx", TargetField: "indx", Description: "Update an Index with a new Index"},
+}
+
+func parseUpdateMode(mode string) (UpdateModeSpec, bool) {
+	for _, spec := range UpdateModes {
+		if mode == spec.Long || mode == spec.Short {
+			return spec, true
+		}
+	}
+	return UpdateModeSpec{}, false
+}
+
+func resolveUpdateTarget(gpaths []gpath.GotoPath, sourceField, pathArg, abbvArg string, indexArg int) (int, error) {
+	switch sourceField {
+	case "path":
+		idx, _, err := findPath(gpaths, pathArg, "")
+		return idx, err
+	case "abbv":
+		idx, _, err := findPath(gpaths, "", abbvArg)
+		return idx, err
+	case "indx":
+		if err := gpath.IsValidIndex(len(gpaths), strconv.Itoa(indexArg)); err != nil {
+			return -1, err
+		}
+		return indexArg, nil
+	default:
+		return -1, fmt.Errorf("invalid source field %q", sourceField)
+	}
+}
+
+func applyUpdateField(gpaths []gpath.GotoPath, idx int, targetField, newValue string) error {
+	switch targetField {
+	case "path":
+		if err := gpath.ValidPathVar(&newValue); err != nil {
+			return err
+		}
+		gpaths[idx].Path = newValue
+		return nil
+	case "abbv":
+		if err := gpath.ValidAbbreviationVar(&newValue); err != nil {
+			return err
+		}
+		gpaths[idx].Abbreviation = newValue
+		return nil
+	case "indx":
+		if err := gpath.IsValidIndex(len(gpaths), newValue); err != nil {
+			return err
+		}
+		targetIdx, _ := strconv.Atoi(newValue)
+		gpaths[idx], gpaths[targetIdx] = gpaths[targetIdx], gpaths[idx]
+		return nil
+	default:
+		return fmt.Errorf("invalid target field %q", targetField)
+	}
+}
+
 func UpdatePath(mode string, pathArg, abbvArg string, indexArg int, newValue string, useTemporal bool) error {
+	spec, ok := parseUpdateMode(mode)
+	if !ok {
+		return fmt.Errorf("invalid values of modes to update, use goto update -m show")
+	}
+
 	gpaths, err := utils.LoadGPaths(useTemporal)
 	if err != nil {
 		return err
 	}
 
-	changeIndex := func(inx1, inx2 int) {
-		gpaths[inx1], gpaths[inx2] = gpaths[inx2], gpaths[inx1]
+	idx, err := resolveUpdateTarget(gpaths, spec.SourceField, pathArg, abbvArg, indexArg)
+	if err != nil {
+		return err
 	}
 
-	modes := [][]string{
-		{"path-path", "pp"}, // 0
-		{"path-abbv", "pa"}, // 1
-		{"path-indx", "pi"}, // 2
-		{"abbv-path", "ap"}, // 3
-		{"abbv-abbv", "aa"}, // 4
-		{"abbv-indx", "ai"}, // 5
-		{"indx-path", "ip"}, // 6
-		{"indx-abbv", "ia"}, // 7
-		{"indx-indx", "ii"}, // 8
-	}
-
-	switch mode {
-
-	//path-path
-	case modes[0][0], modes[0][1]:
-		path, err := gpath.ValidPath(pathArg)
-		if err != nil { return err }
-
-		if err := gpath.ValidPathVar(&newValue); err != nil { return err }
-
-		for i := range gpaths {
-			if gpaths[i].Path == path {
-				gpaths[i].Path = newValue
-				break
-			}
-			if i == len(gpaths)-1 {
-				return fmt.Errorf(msgPathNotExist, path)
-			}
-		}
-
-	//path-abbv
-	case modes[1][0], modes[1][1]:
-		path, err := gpath.ValidPath(pathArg)
-		if err != nil { return err }
-
-		if err := gpath.ValidAbbreviationVar(&newValue); err != nil { return err }
-
-		for i := range gpaths {
-			if gpaths[i].Path == path {
-				gpaths[i].Abbreviation = newValue
-				break
-			}
-			if i == len(gpaths)-1 {
-				return fmt.Errorf(msgPathNotExist, path)
-			}
-		}
-
-	//path-indx
-	case modes[2][0], modes[2][1]:
-		path, err := gpath.ValidPath(pathArg)
-		if err != nil { return err }
-
-		if err := gpath.IsValidIndex(len(gpaths), newValue); err != nil { return err }
-		n, _ := strconv.Atoi(newValue)
-
-		for i := range gpaths {
-			if gpaths[i].Path == path {
-				changeIndex(i, n)
-				break
-			}
-			if i == len(gpaths)-1 {
-				return fmt.Errorf(msgPathNotExist, path)
-			}
-		}
-
-	//abbv-path
-	case modes[3][0], modes[3][1]:
-		abbv, err := gpath.ValidAbbreviation(abbvArg)
-		if err != nil { return err }
-
-		if err := gpath.ValidPathVar(&newValue); err != nil { return err }
-
-		for i := range gpaths {
-			if gpaths[i].Abbreviation == abbv {
-				gpaths[i].Path = newValue
-				break
-			}
-			if i == len(gpaths)-1 {
-				return fmt.Errorf(msgAbbvNotExist, abbv)
-			}
-		}
-
-	//abbv-abbv
-	case modes[4][0], modes[4][1]:
-		abbv, err := gpath.ValidAbbreviation(abbvArg)
-		if err != nil { return err }
-
-		if err := gpath.ValidAbbreviationVar(&newValue); err != nil { return err }
-
-		for i := range gpaths {
-			if gpaths[i].Abbreviation == abbv {
-				gpaths[i].Abbreviation = newValue
-				break
-			}
-			if i == len(gpaths)-1 {
-				return fmt.Errorf(msgAbbvNotExist, abbv)
-			}
-		}
-
-	//abbv-indx
-	case modes[5][0], modes[5][1]:
-		abbv, err := gpath.ValidAbbreviation(abbvArg)
-		if err != nil { return err }
-
-		if err := gpath.IsValidIndex(len(gpaths), newValue); err != nil { return err }
-		n, _ := strconv.Atoi(newValue)
-
-		for i := range gpaths {
-			if gpaths[i].Abbreviation == abbv {
-				changeIndex(i, n)
-				break
-			}
-			if i == len(gpaths)-1 {
-				return fmt.Errorf(msgAbbvNotExist, abbv)
-			}
-		}
-
-	//indx-path
-	case modes[6][0], modes[6][1]:
-		indx := indexArg
-		if err := gpath.IsValidIndex(len(gpaths), strconv.Itoa(indx)); err != nil { return err }
-
-		if err := gpath.ValidPathVar(&newValue); err != nil { return err }
-
-		gpaths[indx].Path = newValue
-
-	//indx-abbv
-	case modes[7][0], modes[7][1]:
-		indx := indexArg
-		if err := gpath.IsValidIndex(len(gpaths), strconv.Itoa(indx)); err != nil { return err }
-
-		if err := gpath.ValidAbbreviationVar(&newValue); err != nil { return err }
-
-		gpaths[indx].Abbreviation = newValue
-
-	//indx-indx
-	case modes[8][0], modes[8][1]:
-		indx := indexArg
-		if err := gpath.IsValidIndex(len(gpaths), strconv.Itoa(indx)); err != nil { return err }
-
-		if err := gpath.IsValidIndex(len(gpaths), newValue); err != nil { return err }
-		n, _ := strconv.Atoi(newValue)
-
-		changeIndex(indx, n)
-
-	default:
-		return fmt.Errorf("invalid values of modes to update, use goto --modes")
+	if err := applyUpdateField(gpaths, idx, spec.TargetField, newValue); err != nil {
+		return err
 	}
 
 	return utils.UpdateGPaths(useTemporal, gpaths)

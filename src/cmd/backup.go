@@ -13,7 +13,7 @@ var BackupCmd = &cobra.Command{
 	Use:   "backup",
 	Short: "Do a backup of the goto-paths file",
 	Example: `
-# Format: goto backup [ -o path ]
+# Format: goto backup [ -t ] [ -o path ]
 
 # Made a backup of goto-paths in the config directory
 goto backup
@@ -27,17 +27,19 @@ goto backup -o /the/path/file.json.backup
 
 func runBackup(cmd *cobra.Command, _ []string) {
 
-	//Get output flag (if is not passed, have already a default value)
 	output, err := cmd.Flags().GetString("output")
 	cobra.CheckErr(err)
+	if output == "" {
+		output = utils.GetDefaultBackupFilePath()
+	}
 
-	cobra.CheckErr(core.BackupGPaths(output, utils.TemporalFlagPassed(cmd)))
-	fmt.Printf("Backup complete from %s\n", utils.GetFilePath(utils.TemporalFlagPassed(cmd)))
+	cobra.CheckErr(core.BackupGPaths(output, TemporalFlagPassed(cmd)))
+	fmt.Printf("Backup complete from %s\n", utils.GetFilePath(TemporalFlagPassed(cmd)))
 }
 
 func init() {
 	RootCmd.AddCommand(BackupCmd)
 
 	//Flags
-	BackupCmd.Flags().StringP("output", "o", utils.GetDefaultBackupFilePath(), "The backup destination path (must be a file path)")
+	BackupCmd.Flags().StringP("output", "o", "", "The backup destination path (defaults to <configDir>/goto-paths.json.backup)")
 }

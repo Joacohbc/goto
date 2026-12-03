@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"goto/src/core"
-	"goto/src/utils"
 	"os"
 	"strings"
 
@@ -54,19 +53,9 @@ goto -d h # This will move to the directory "h" and don't move to the path with 
 			return nil, cobra.ShellCompDirectiveFilterDirs
 		}
 
-		// Otherwise, load saved abbreviations and return them as completions
-		gpaths, err := utils.LoadGPaths(utils.TemporalFlagPassed(cmd))
-		if err != nil {
+		completions, dir := CompleteAbbreviationFlag(cmd, args, toComplete)
+		if dir == cobra.ShellCompDirectiveError {
 			return nil, cobra.ShellCompDirectiveError
-		}
-
-		var completions []string
-		for _, gp := range gpaths {
-			if gp.Abbreviation != "" {
-				if toComplete == "" || strings.HasPrefix(gp.Abbreviation, toComplete) {
-					completions = append(completions, gp.Abbreviation+"\t"+gp.Path)
-				}
-			}
 		}
 
 		// Also suggest the directories of the current directory alongside the abbreviations
@@ -91,7 +80,7 @@ goto -d h # This will move to the directory "h" and don't move to the path with 
 
 func runRoot(cmd *cobra.Command, args []string) {
 
-	path, err := core.ResolvePath(args, cmd.Flags().Changed("only-directory"), utils.TemporalFlagPassed(cmd))
+	path, err := core.ResolvePath(args, cmd.Flags().Changed("only-directory"), TemporalFlagPassed(cmd))
 	cobra.CheckErr(err)
 
 	//If quote flag is passed
@@ -128,11 +117,12 @@ func init() {
 	RootCmd.Flags().BoolP("spaces", "s", false, "Return the path with substituted spaces")
 	RootCmd.Flags().BoolP("only-directory", "d", false, "Only check if the argument passed is a directory")
 	RootCmd.PersistentFlags().BoolP("temporal", "t", false, "Do the action in the temporal gpath file")
+	RootCmd.MarkFlagsMutuallyExclusive("quotes", "spaces")
 }
 
 // CompleteAbbreviationFlag is a reusable flag completion function that autocompletes saved abbreviations with their paths as descriptions.
 func CompleteAbbreviationFlag(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-	gpaths, err := utils.LoadGPaths(utils.TemporalFlagPassed(cmd))
+	gpaths, err := core.ListPaths(TemporalFlagPassed(cmd))
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveError
 	}

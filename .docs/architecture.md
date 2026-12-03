@@ -1,4 +1,4 @@
-# Arquitectura y decisiones (`D1–D8`)
+# Arquitectura y decisiones (`D1–D9`)
 
 ## Visión general y capas
 
@@ -28,9 +28,9 @@ flowchart TD
    - Construir errores con `fmt.Errorf` o `errors.New` sí está permitido.
 4. **`src/gpath/` (Dominio y persistencia JSON)**:
    - Define `GotoPath`, las reglas de validación (`ValidPathVar`, `ValidAbbreviationVar`, `IsValidIndex`, `CheckRepeatedItems`), la búsqueda por índice/abreviatura (`GetPathFromIndexOrAbbreviation`) y la serialización JSON en streaming con `github.com/bytedance/sonic` (`SaveGPathsFile`, `LoadGPathsFile`, `CreateGotoPathsFile`).
-5. **`src/utils/` (Infraestructura de almacenamiento y helpers de Cobra)**:
-   - `storage.go`: se inicializa en `init()` llamando a `SetupConfigFile()`. Resuelve `configDir`, `gotoPathsFile`, `tempGotoPathsFile` y `gotoPathsFileBackup`, detecta entorno de pruebas (`testing.Testing()` o `GOLANG_GOTO_APP_TESTING=1`) y garantiza la existencia de los archivos JSON iniciales.
-   - `flags.go`: helpers que leen y validan banderas de Cobra (`-p`, `-a`, `-i`, `-t`); solo debe importarse desde `src/cmd/` (y tests).
+5. **`src/utils/` (Infraestructura de almacenamiento)**:
+   - `storage.go`: resuelve `configDir`, `gotoPathsFile`, `tempGotoPathsFile` y `gotoPathsFileBackup` de forma perezosa/explícita (`SetupConfigFile() error`), sin I/O ni `log.Fatalf` en `init()`, detecta entorno de pruebas (`testing.Testing()` o `GOLANG_GOTO_APP_TESTING=1`) y garantiza la existencia de los archivos JSON iniciales.
+   - Los helpers de banderas de Cobra viven exclusivamente en `src/cmd/flags.go`, manteniendo `src/utils/` y `src/core/` completamente libres de Cobra.
 
 ## Protocolo de integración con la shell (Exit Code 2)
 
@@ -66,7 +66,7 @@ Definido en [src/core/messages.go](file:///home/joaco/projects/goto/src/core/mes
 - `src/core/` envuelve el canal en `core.NewNotifier(msgChan)` y envía eventos con niveles `Info`, `Success`, `Warning`, `Alert`. Si `msgChan == nil`, `Notify` es un no-op seguro.
 - `src/cmd/` **siempre** llama a `handler.CloseAndWait()` antes de evaluar `cobra.CheckErr(err)` para asegurar que todos los mensajes se impriman sin condiciones de carrera ni fugas de goroutines.
 
-## Decisiones de arquitectura (`D1–D8`)
+## Decisiones de arquitectura (`D1–D9`)
 
 - **D1 — Código de salida `2` como señal de cambio de directorio**: Se eligió `os.Exit(2)` en `runRoot` en lugar de prefijos de texto o `eval` sobre la salida del binario. Evita inyección de comandos en la shell y separa inequívocamente navegación (`2`), éxito informativo (`0`) y error (`1`).
 - **D2 — Separación estricta `src/cmd/` vs. `src/core/` con `Notifier`**: Mantener `src/core/` libre de Cobra y de `fmt.Print*` permite invocar la lógica de negocio directamente en pruebas y garantiza que la capa CLI controle todo el formato de salida.
@@ -76,3 +76,4 @@ Definido en [src/core/messages.go](file:///home/joaco/projects/goto/src/core/mes
 - **D6 — Bloques centinela idempotentes en archivos RC de shell**: `goto init` y `uninstall.sh` operan entre `# >>> goto initialize >>>` y `# <<< goto initialize <<<` para permitir re-ejecuciones idempotentes y desinstalación limpia sin dañar el resto de la configuración del usuario.
 - **D7 — `src/cmd/*` excluido de la métrica de cobertura**: Tanto `check-coverage.sh` como `sonar-project.properties` excluyen `src/cmd/*` de la cobertura porque la capa de presentación es un adaptador delgado de Cobra que invoca `os.Exit`; la cobertura mide la lógica real en `src/core/`, `src/gpath/` y `src/utils/`.
 - **D8 — Activación condicionada de `alias cd="goto"` y delegación POSIX**: Sobrescribir `cd` incondicionalmente rompe agentes de código, scripts no interactivos y capturas de `stdout` (por prioridad de abreviaturas sobre carpetas locales y salida extra `Go to:`). Por ello `alias.sh` solo activa `alias cd="goto"` cuando stdin/stdout son TTY humanos fuera de agentes/CI (y permite omitirlo permanentemente con `goto init --no-cd-alias` o por sesión con `GOTO_NO_CD_ALIAS=1`), además de delegar `cd`, `cd -`, `cd --`, `cd -P` y `cd -L` mediante `command cd` para evitar recursión y mantener compatibilidad POSIX.
+- **D9 — Inicialización explícita/perezosa de almacenamiento y desacoplamiento de Cobra en `src/utils/`**: `src/utils/storage.go` ya no ejecuta `init()` con I/O de disco ni `log.Fatalf`, devolviendo errores desde `SetupConfigFile() error` y difiriendo la inicialización al primer acceso para que `src/cmd/` sea la única capa que imprime o termina el proceso. Además, los helpers de banderas de Cobra se movieron a `src/cmd/flags.go`, eliminando la dependencia transitiva de Cobra en `src/utils/` y `src/core/`.
