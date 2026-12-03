@@ -7,7 +7,7 @@ Goto prioriza **pruebas end-to-end (E2E)** ubicadas en el directorio `tests/`, c
 ## Comandos de ejecución
 
 ```bash
-# Suite E2E completa + reporte de cobertura (excluyendo src/cmd/*)
+# Suite completa (unitarias + E2E) + reporte de cobertura (excluyendo src/cmd/)
 ./check-coverage.sh
 
 # Igual, ordenado de menor a mayor cobertura por función
@@ -31,11 +31,10 @@ Para garantizar que las pruebas nunca alteren el archivo real `~/.config/goto/go
 ## Helpers clave en `tests/common_test.go`
 
 - **`resetConfigFile(t, temporalDir)`**: crea un `*cobra.Command` con la bandera `-t` configurada según `temporalDir`, elimina el directorio de configuración de pruebas, vuelve a ejecutar `utils.SetupConfigFile()` y devuelve una función `cleanup()`.
-- **`captureOutput(f func()) string`**: redirige temporalmente `os.Stdout` a un `os.Pipe()` para asertar la salida exacta de los comandos en `src/cmd/`.
 - **`RunExpectedExit(t, testName, envKey)`**: ejecuta el binario de pruebas en un subproceso (`exec.Command(os.Args[0], "-test.run="+testName)`) con `envKey=1` y `GOLANG_GOTO_APP_TESTING=1`, y verifica que el proceso termine con código de salida distinto de `0`. Es obligatorio para probar rutas de error que disparan `cobra.CheckErr` (`os.Exit(1)`), ya que `recover()` no puede interceptar `os.Exit`.
 
 ## Cobertura y exclusiones
 
-- `check-coverage.sh` ejecuta `go test -v -coverpkg=./src/... -coverprofile=coverage.out ./tests` y filtra las líneas de `src/cmd/*` antes de calcular el porcentaje con `go tool cover -func=coverage.out`.
-- Esta misma exclusión (`sonar.coverage.exclusions=src/cmd/*`) rige en `sonar-project.properties` y en `.github/workflows/sonarqube-golang.yml`.
+- `check-coverage.sh` ejecuta `go test -v -coverpkg=./src/... -coverprofile=coverage.out ./src/... ./tests` (sobrescribiendo `test_results.log` y deteniéndose inmediatamente si alguna prueba falla) y filtra las líneas de `src/cmd/` antes de calcular el porcentaje con `go tool cover -func=coverage.out`.
+- Esta misma exclusión (`sonar.coverage.exclusions=src/cmd/**`) rige en `sonar-project.properties` y en `.github/workflows/sonarqube-golang.yml`.
 - Toda corrección de error debe incluir una prueba que reproduzca el fallo antes del parche.
