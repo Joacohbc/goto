@@ -1,6 +1,6 @@
 # AGENTS.md — Goto
 
-Goto is a minimalist Go 1.25 CLI Path Manager that indexes directories under abbreviations and 0-based indices, persisting them in JSON (`github.com/bytedance/sonic`) and integrating with POSIX shells via Cobra (`github.com/spf13/cobra`) and an Exit Code 2 shell wrapper (`alias.sh`).
+Goto is a minimalist Go 1.27 CLI Path Manager that indexes directories under abbreviations and 0-based indices, persisting them in JSON (`github.com/bytedance/sonic`) and integrating with POSIX shells via Cobra (`github.com/spf13/cobra`) and an Exit Code 2 shell wrapper (`alias.sh`).
 
 This file holds the rules an agent must follow. Detailed documentation lives in `.docs/` (Spanish) and the domain vocabulary in `.docs/context.md`.
 
@@ -13,7 +13,7 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 | `GotoPath` entity, validation invariants, resolution & update modes | `.docs/domain-model.md` |
 | Domain vocabulary (ubiquitous language) | `.docs/context.md` |
 | Filesystem permissions, temp dir hardening, self-update integrity | `.docs/security.md` |
-| Go 1.25 style, `hbc-code-design`, messaging & versioning rules | `.docs/code-conventions.md` |
+| Go 1.27 style, `hbc-code-design`, messaging & versioning rules | `.docs/code-conventions.md` |
 | Build scripts, manual install, `install.sh`/`uninstall.sh`, CI/CD | `.docs/dev-environment.md` |
 | E2E test suite, coverage exclusions, `RunExpectedExit`, isolation | `.docs/testing.md` |
 
@@ -34,7 +34,7 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 
 ## MUST (Domain & Architectural Invariants)
 
-- **Go 1.25 & Zero New Dependencies**: strictly use Go 1.25 and existing `go.mod` dependencies (`cobra`, `sonic`).
+- **Go 1.27 & Zero New Dependencies**: strictly use Go 1.27 and existing `go.mod` dependencies (`cobra`, `sonic`).
 - **Messaging Contract**: `src/cmd/` is the only layer allowed to print output. All `src/core/` packages MUST emit user-facing progress via `core.Notifier` (defined in `src/core/messages.go`). Creating errors with `fmt.Errorf` or `errors.New` is allowed.
 - **Versioning**: whenever source code in `src/` is modified, you MUST update `VersionGoto` in `src/cmd/version.go`.
 - **Store Integrity**: `goto-paths.json` can never be empty (`len(gpaths) == 0` is invalid) and can never contain duplicate `Path` or `Abbreviation` values; abbreviations cannot contain spaces or parse as integers (`strconv.Atoi`).
@@ -63,7 +63,7 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 | Skill | Use when |
 | --- | --- |
 | `load-context` | Before planning, editing, or reviewing any area of `goto` |
-| `task` | End-to-end feature or refactor (`plan` → `approve` → `review` → `finish`) |
+| `task` | End-to-end feature or refactor (`plan` → `approve` → `review` → `finish` → `publish`) |
 | `fix` | Small, localized surgical fix (<= 3 files, no contract/storage changes) |
 | `explain` | Read-only architectural/flow explanation with Mermaid diagrams |
 | `validate-idea` | Critically evaluate a raw feature or refactor idea against `.docs/` |
@@ -85,7 +85,7 @@ This file holds the rules an agent must follow. Detailed documentation lives in 
 ## Workflow
 
 Work tracking in this repository is **ad-hoc / organic** (no `.docs/roadmap.md` or external tracker file).
-- Standard task: `/task plan` → `/task approve` → `/task review` → `/task finish`
+- Standard task: `/task plan` → `/task approve` → `/task review` → `/task finish` → `/task publish`
 - Small surgical fix: `/fix`
 - Multi-step / parallel initiative: `/big-plan`
 - Discovery & comprehension: `/validate-idea`, `/explain`
