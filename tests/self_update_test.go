@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -33,12 +32,36 @@ func TestIsNewerVersion(t *testing.T) {
 		{"v1.2.3", "v1.2.3", false},
 		{"v1.0.0", "2.0.0", true},
 		{"1.0.0", "v2.0.0", true},
+		// Pre-release comparisons
+		{"1.2.4-rc1", "1.2.4", true},
+		{"1.2.4", "1.2.4-rc1", false},
+		{"1.2.3", "1.2.4-rc1", true},
+		{"1.2.4-rc1", "1.2.4-rc2", true},
+		{"1.2.4-rc2", "1.2.4-rc1", false},
+		{"1.2.4-rc.2", "1.2.4-rc.10", true},
+		{"1.2.4-1", "1.2.4-alpha", true},
+		{"1.2.4-alpha", "1.2.4-1", false},
+		{"1.2.4-alpha", "1.2.4-alpha.1", true},
+		{"1.1.0-testing", "1.1.0", true},
+		{"1.1.0", "1.1.0-testing", false},
+		{"1.2.4-rc1", "1.2.4-rc1", false},
+		// Build metadata ignored in precedence
+		{"v1.2.3+build1", "v1.2.3+build2", false},
+		{"v1.2.3+build1", "v1.2.4+build1", true},
+		// Unknown, empty, and malformed versions
+		{"unknown", "v1.0.0", true},
+		{"", "v1.0.0", true},
+		{"v1.0.0", "unknown", false},
+		{"v1.0.0", "", false},
+		{"unknown", "unknown", false},
+		{"v1.0.0", "not-a-version", false},
+		{"v1.0.0", "v1.0.0-", false},
 	}
 
 	for _, tt := range tests {
 		got := core.IsNewerVersion(tt.current, tt.remote)
 		if got != tt.want {
-			t.Errorf("IsNewerVersion(%s, %s) = %v; want %v", tt.current, tt.remote, got, tt.want)
+			t.Errorf("IsNewerVersion(%q, %q) = %v; want %v", tt.current, tt.remote, got, tt.want)
 		}
 	}
 }
@@ -129,7 +152,6 @@ func TestFindAssetURL(t *testing.T) {
 }
 
 func TestVerifyDigest(t *testing.T) {
-	// Create a temporary file with known content
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "test.bin")
 	testContent := []byte("test content for hashing")
@@ -138,7 +160,6 @@ func TestVerifyDigest(t *testing.T) {
 		t.Fatalf("failed to create test file: %v", err)
 	}
 
-	// Calculate expected SHA256
 	h := sha256.New()
 	h.Write(testContent)
 	expectedHash := hex.EncodeToString(h.Sum(nil))
@@ -194,68 +215,16 @@ func TestVerifyDigest(t *testing.T) {
 	}
 }
 
-func TestCopyFile(t *testing.T) {
-	tmpDir := t.TempDir()
-
-	// Create source file
-	srcFile := filepath.Join(tmpDir, "source.txt")
-	srcContent := []byte("test content to copy")
-	if err := os.WriteFile(srcFile, srcContent, 0644); err != nil {
-		t.Fatalf("failed to create source file: %v", err)
-	}
-
-	t.Run("successful copy", func(t *testing.T) {
-		dstFile := filepath.Join(tmpDir, "dest.txt")
-		err := core.CopyFile(srcFile, dstFile)
-		if err != nil {
-			t.Errorf("unexpected error: %v", err)
-		}
-
-		// Verify content
-		content, err := os.ReadFile(dstFile)
-		if err != nil {
-			t.Fatalf("failed to read destination file: %v", err)
-		}
-		if string(content) != string(srcContent) {
-			t.Errorf("content mismatch: got %q, want %q", content, srcContent)
-		}
-
-		// Verify permissions were copied
-		srcInfo, _ := os.Stat(srcFile)
-		dstInfo, _ := os.Stat(dstFile)
-		if srcInfo.Mode() != dstInfo.Mode() {
-			t.Errorf("mode mismatch: got %v, want %v", dstInfo.Mode(), srcInfo.Mode())
-		}
-	})
-
-	t.Run("source file not found", func(t *testing.T) {
-		dstFile := filepath.Join(tmpDir, "dest2.txt")
-		err := core.CopyFile(filepath.Join(tmpDir, "nonexistent.txt"), dstFile)
-		if err == nil {
-			t.Error("expected error but got nil")
-		}
-	})
-
-	t.Run("invalid destination directory", func(t *testing.T) {
-		dstFile := filepath.Join(tmpDir, "nonexistent", "dest.txt")
-		err := core.CopyFile(srcFile, dstFile)
-		if err == nil {
-			t.Error("expected error but got nil")
-		}
-	})
-}
-
 func TestDownloadFile(t *testing.T) {
-	// Create a test HTTP server
 	testContent := []byte("test binary content")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/success":
 			w.WriteHeader(http.StatusOK)
-			w.Write(testContent)
+			_, _ = w.Write(testContent)
 		case "/not-found":
 			w.WriteHeader(http.StatusNotFound)
-			w.Write([]byte("Not Found"))
+			_, _ = w.Write([]byte("Not Found"))
 		default:
 			w.WriteHeader(http.StatusInternalServerError)
 		}
@@ -264,14 +233,13 @@ func TestDownloadFile(t *testing.T) {
 
 	tmpDir := t.TempDir()
 
-	t.Run("successful download", func(t *testing.T) {
+	t.Run("successful download over HTTPS", func(t *testing.T) {
 		dstFile := filepath.Join(tmpDir, "downloaded.bin")
-		err := core.DownloadFile(dstFile, server.URL+"/success")
+		err := core.DownloadFileWithClient(dstFile, server.URL+"/success", server.Client())
 		if err != nil {
-			t.Errorf("unexpected error: %v", err)
+			t.Fatalf("unexpected error: %v", err)
 		}
 
-		// Verify content
 		content, err := os.ReadFile(dstFile)
 		if err != nil {
 			t.Fatalf("failed to read downloaded file: %v", err)
@@ -280,7 +248,6 @@ func TestDownloadFile(t *testing.T) {
 			t.Errorf("content mismatch: got %q, want %q", content, testContent)
 		}
 
-		// Verify file is executable
 		info, err := os.Stat(dstFile)
 		if err != nil {
 			t.Fatalf("failed to stat file: %v", err)
@@ -292,26 +259,32 @@ func TestDownloadFile(t *testing.T) {
 
 	t.Run("404 not found", func(t *testing.T) {
 		dstFile := filepath.Join(tmpDir, "notfound.bin")
-		err := core.DownloadFile(dstFile, server.URL+"/not-found")
+		err := core.DownloadFileWithClient(dstFile, server.URL+"/not-found", server.Client())
 		if err == nil {
-			t.Error("expected error but got nil")
+			t.Fatal("expected error but got nil")
 		}
 		if !strings.Contains(err.Error(), "bad status") {
 			t.Errorf("expected 'bad status' error, got: %v", err)
 		}
+		if _, statErr := os.Stat(dstFile); !os.IsNotExist(statErr) {
+			t.Error("expected partial file to be removed on download failure")
+		}
 	})
 
-	t.Run("invalid URL", func(t *testing.T) {
-		dstFile := filepath.Join(tmpDir, "invalid.bin")
-		err := core.DownloadFile(dstFile, "http://invalid-url-that-does-not-exist-12345.com")
+	t.Run("rejects non-HTTPS URL", func(t *testing.T) {
+		dstFile := filepath.Join(tmpDir, "insecure.bin")
+		err := core.DownloadFile(dstFile, "http://example.com/goto-linux-amd64")
 		if err == nil {
-			t.Error("expected error but got nil")
+			t.Fatal("expected error for non-HTTPS URL but got nil")
+		}
+		if !strings.Contains(err.Error(), "must use https") {
+			t.Errorf("expected https error, got: %v", err)
 		}
 	})
 
 	t.Run("invalid destination", func(t *testing.T) {
 		dstFile := filepath.Join(tmpDir, "nonexistent", "file.bin")
-		err := core.DownloadFile(dstFile, server.URL+"/success")
+		err := core.DownloadFileWithClient(dstFile, server.URL+"/success", server.Client())
 		if err == nil {
 			t.Error("expected error but got nil")
 		}
@@ -320,71 +293,399 @@ func TestDownloadFile(t *testing.T) {
 
 func TestGetLatestRelease(t *testing.T) {
 	t.Run("successful API call", func(t *testing.T) {
-		release := core.GitHubRelease{
+		expected := core.GitHubRelease{
 			TagName: "v1.2.3",
 			Assets: []core.GitHubAsset{
-				{Name: "goto-linux-amd64", BrowserDownloadURL: "https://example.com/file"},
+				{Name: "goto-linux-amd64", BrowserDownloadURL: "https://example.com/file", Digest: "sha256:abc"},
 			},
 		}
-		releaseJSON, _ := json.Marshal(release)
+		releaseJSON, _ := json.Marshal(expected)
 
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
-			w.Write(releaseJSON)
+			_, _ = w.Write(releaseJSON)
 		}))
 		defer server.Close()
 
-		// Test GetLatestRelease with a real HTTP call
-		// Since we can't mock the hardcoded URL, this test verifies the function works
-		// with real GitHub API (may fail if network is unavailable)
-		result, err := core.GetLatestRelease()
-		// We can't guarantee success due to network dependency, but we can check it doesn't panic
-		_ = result
-		_ = err
+		result, err := core.GetLatestReleaseWithOptions(core.UpdateOptions{
+			APIBaseURL: server.URL,
+			HTTPClient: server.Client(),
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if result.TagName != expected.TagName {
+			t.Errorf("TagName = %q; want %q", result.TagName, expected.TagName)
+		}
+		if len(result.Assets) != 1 || result.Assets[0].Name != "goto-linux-amd64" {
+			t.Errorf("unexpected assets: %+v", result.Assets)
+		}
 	})
 
 	t.Run("API returns error status", func(t *testing.T) {
-		// This would require dependency injection to test properly
-		// For now we test the live API which we know works
-		t.Skip("Skipping - would need dependency injection to mock HTTP client")
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer server.Close()
+
+		_, err := core.GetLatestReleaseWithOptions(core.UpdateOptions{
+			APIBaseURL: server.URL,
+			HTTPClient: server.Client(),
+		})
+		if err == nil {
+			t.Fatal("expected error but got nil")
+		}
+		if !strings.Contains(err.Error(), "bad status") {
+			t.Errorf("expected 'bad status' error, got: %v", err)
+		}
 	})
 
 	t.Run("invalid JSON response", func(t *testing.T) {
-		t.Skip("Skipping - would need dependency injection to mock HTTP client")
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("{invalid-json"))
+		}))
+		defer server.Close()
+
+		_, err := core.GetLatestReleaseWithOptions(core.UpdateOptions{
+			APIBaseURL: server.URL,
+			HTTPClient: server.Client(),
+		})
+		if err == nil {
+			t.Fatal("expected JSON unmarshal error but got nil")
+		}
 	})
+}
+
+func sha256Digest(data []byte) string {
+	h := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(h[:])
+}
+
+func collectMessages(msgChan chan core.Message) []core.Message {
+	close(msgChan)
+	var msgs []core.Message
+	for msg := range msgChan {
+		msgs = append(msgs, msg)
+	}
+	return msgs
+}
+
+func assertNoTempArtifacts(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("failed to read dir %s: %v", dir, err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".goto-update-") {
+			t.Errorf("leftover temp file found: %s", entry.Name())
+		}
+	}
 }
 
 func TestUpdateBinary(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Skipping UpdateBinary test on Windows")
-	}
-
-	t.Run("message channel usage", func(t *testing.T) {
-		msgChan := make(chan core.Message, 100)
-
-		// This will fail to connect to GitHub, but we can verify the channel works
-		_ = core.UpdateBinary(msgChan, "v0.0.1")
-
+	t.Run("windows unsupported", func(t *testing.T) {
+		msgChan := make(chan core.Message, 10)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			GOOS:   "windows",
+			GOARCH: "amd64",
+		})
 		close(msgChan)
+		if err == nil || !strings.Contains(err.Error(), "not supported on Windows") {
+			t.Errorf("expected Windows unsupported error, got: %v", err)
+		}
+	})
 
-		// Collect messages
-		var messages []core.Message
-		for msg := range msgChan {
-			messages = append(messages, msg)
+	t.Run("already on latest version", func(t *testing.T) {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			release := core.GitHubRelease{TagName: "v2.0.0"}
+			_ = json.NewEncoder(w).Encode(release)
+		}))
+		defer server.Close()
+
+		msgChan := make(chan core.Message, 10)
+		err := core.UpdateBinaryWithOptions(msgChan, "v2.0.0", core.UpdateOptions{
+			APIBaseURL: server.URL,
+			HTTPClient: server.Client(),
+			GOOS:       "linux",
+			GOARCH:     "amd64",
+		})
+		msgs := collectMessages(msgChan)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		foundUpToDate := false
+		for _, m := range msgs {
+			if strings.Contains(m.Content, "already using the latest version") {
+				foundUpToDate = true
+			}
+		}
+		if !foundUpToDate {
+			t.Errorf("expected up-to-date message, got: %+v", msgs)
+		}
+	})
+
+	t.Run("atomic replacement with valid sha256 digest", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fakeExe := filepath.Join(tmpDir, "goto")
+		if err := os.WriteFile(fakeExe, []byte("old-binary"), 0755); err != nil {
+			t.Fatalf("failed to create fake executable: %v", err)
 		}
 
-		// Should have at least one message (checking for updates)
-		if len(messages) == 0 {
-			t.Error("expected at least one message in the channel")
+		newBinary := []byte("new-binary-v2.0.0")
+		var serverURL string
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/release":
+				release := core.GitHubRelease{
+					TagName: "v2.0.0",
+					Assets: []core.GitHubAsset{
+						{
+							Name:               "goto-linux-amd64",
+							BrowserDownloadURL: serverURL + "/binary",
+							Digest:             sha256Digest(newBinary),
+						},
+					},
+				}
+				_ = json.NewEncoder(w).Encode(release)
+			case "/binary":
+				_, _ = w.Write(newBinary)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer server.Close()
+		serverURL = server.URL
+
+		msgChan := make(chan core.Message, 20)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL:     server.URL + "/release",
+			HTTPClient:     server.Client(),
+			ExecutablePath: fakeExe,
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+		})
+		msgs := collectMessages(msgChan)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		got, err := os.ReadFile(fakeExe)
+		if err != nil {
+			t.Fatalf("failed to read updated binary: %v", err)
+		}
+		if string(got) != string(newBinary) {
+			t.Errorf("binary content = %q; want %q", got, newBinary)
+		}
+
+		info, err := os.Stat(fakeExe)
+		if err != nil {
+			t.Fatalf("failed to stat updated binary: %v", err)
+		}
+		if info.Mode().Perm() != 0755 {
+			t.Errorf("binary permissions = %o; want 0755", info.Mode().Perm())
+		}
+
+		assertNoTempArtifacts(t, tmpDir)
+
+		hasSuccess := false
+		for _, m := range msgs {
+			if m.Level == core.Success && strings.Contains(m.Content, "Successfully updated") {
+				hasSuccess = true
+			}
+		}
+		if !hasSuccess {
+			t.Errorf("expected Success message, got: %+v", msgs)
+		}
+	})
+
+	t.Run("empty digest emits warning and still updates", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fakeExe := filepath.Join(tmpDir, "goto")
+		if err := os.WriteFile(fakeExe, []byte("old-binary"), 0755); err != nil {
+			t.Fatalf("failed to create fake executable: %v", err)
+		}
+
+		newBinary := []byte("unsigned-binary-v2.0.0")
+		var serverURL string
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/release":
+				release := core.GitHubRelease{
+					TagName: "v2.0.0",
+					Assets: []core.GitHubAsset{
+						{
+							Name:               "goto-linux-amd64",
+							BrowserDownloadURL: serverURL + "/binary",
+							Digest:             "",
+						},
+					},
+				}
+				_ = json.NewEncoder(w).Encode(release)
+			case "/binary":
+				_, _ = w.Write(newBinary)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer server.Close()
+		serverURL = server.URL
+
+		msgChan := make(chan core.Message, 20)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL:     server.URL + "/release",
+			HTTPClient:     server.Client(),
+			ExecutablePath: fakeExe,
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+		})
+		msgs := collectMessages(msgChan)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		got, err := os.ReadFile(fakeExe)
+		if err != nil {
+			t.Fatalf("failed to read updated binary: %v", err)
+		}
+		if string(got) != string(newBinary) {
+			t.Errorf("binary content = %q; want %q", got, newBinary)
+		}
+
+		hasWarning := false
+		for _, m := range msgs {
+			if m.Level == core.Warning {
+				hasWarning = true
+			}
+		}
+		if !hasWarning {
+			t.Errorf("expected Warning message when digest is empty, got: %+v", msgs)
+		}
+		assertNoTempArtifacts(t, tmpDir)
+	})
+
+	t.Run("checksum mismatch aborts without modifying binary", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fakeExe := filepath.Join(tmpDir, "goto")
+		original := []byte("original-binary")
+		if err := os.WriteFile(fakeExe, original, 0755); err != nil {
+			t.Fatalf("failed to create fake executable: %v", err)
+		}
+
+		var serverURL string
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/release":
+				release := core.GitHubRelease{
+					TagName: "v2.0.0",
+					Assets: []core.GitHubAsset{
+						{
+							Name:               "goto-linux-amd64",
+							BrowserDownloadURL: serverURL + "/binary",
+							Digest:             "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+						},
+					},
+				}
+				_ = json.NewEncoder(w).Encode(release)
+			case "/binary":
+				_, _ = w.Write([]byte("tampered-binary"))
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer server.Close()
+		serverURL = server.URL
+
+		msgChan := make(chan core.Message, 20)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL:     server.URL + "/release",
+			HTTPClient:     server.Client(),
+			ExecutablePath: fakeExe,
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+		})
+		close(msgChan)
+		if err == nil || !strings.Contains(err.Error(), "checksum verification failed") {
+			t.Fatalf("expected checksum verification error, got: %v", err)
+		}
+
+		got, _ := os.ReadFile(fakeExe)
+		if string(got) != string(original) {
+			t.Errorf("original binary was modified on checksum failure: got %q", got)
+		}
+		assertNoTempArtifacts(t, tmpDir)
+	})
+
+	t.Run("non-HTTPS asset URL rejected without modifying binary", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fakeExe := filepath.Join(tmpDir, "goto")
+		original := []byte("original-binary")
+		if err := os.WriteFile(fakeExe, original, 0755); err != nil {
+			t.Fatalf("failed to create fake executable: %v", err)
+		}
+
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			release := core.GitHubRelease{
+				TagName: "v2.0.0",
+				Assets: []core.GitHubAsset{
+					{
+						Name:               "goto-linux-amd64",
+						BrowserDownloadURL: "http://example.com/goto-linux-amd64",
+					},
+				},
+			}
+			_ = json.NewEncoder(w).Encode(release)
+		}))
+		defer server.Close()
+
+		msgChan := make(chan core.Message, 20)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL:     server.URL,
+			HTTPClient:     server.Client(),
+			ExecutablePath: fakeExe,
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+		})
+		close(msgChan)
+		if err == nil || !strings.Contains(err.Error(), "must use https") {
+			t.Fatalf("expected HTTPS error, got: %v", err)
+		}
+
+		got, _ := os.ReadFile(fakeExe)
+		if string(got) != string(original) {
+			t.Errorf("original binary was modified on HTTPS rejection: got %q", got)
+		}
+		assertNoTempArtifacts(t, tmpDir)
+	})
+
+	t.Run("missing platform asset", func(t *testing.T) {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			release := core.GitHubRelease{
+				TagName: "v2.0.0",
+				Assets: []core.GitHubAsset{
+					{Name: "goto-darwin-arm64", BrowserDownloadURL: "https://example.com/goto-darwin-arm64"},
+				},
+			}
+			_ = json.NewEncoder(w).Encode(release)
+		}))
+		defer server.Close()
+
+		msgChan := make(chan core.Message, 10)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL: server.URL,
+			HTTPClient: server.Client(),
+			GOOS:       "linux",
+			GOARCH:     "amd64",
+		})
+		close(msgChan)
+		if err == nil || !strings.Contains(err.Error(), "failed to find suitable binary") {
+			t.Errorf("expected missing asset error, got: %v", err)
 		}
 	})
 }
 
-// Helper function to make GitHubAsset and GitHubRelease accessible for testing
-// These are needed for the findAssetURL tests above
-// We export wrapper functions in the test package to access unexported functionality
 func TestGitHubTypes(t *testing.T) {
-	// Test that we can create and use the GitHub types
 	asset := core.GitHubAsset{
 		Name:               "test-asset",
 		BrowserDownloadURL: "https://example.com/asset",
