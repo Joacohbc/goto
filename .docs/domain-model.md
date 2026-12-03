@@ -27,12 +27,13 @@ Cuando un archivo de rutas (`goto-paths.json`, persistente o temporal) no existe
 
 1. **Ruta (`ValidPathVar` / `ValidPath`)** en [src/gpath/validate.go](file:///home/joaco/projects/goto/src/gpath/validate.go):
    - No puede ser vacía ni solo espacios en blanco (`strings.TrimSpace`).
+   - Expande prefijos `~` / `~/` al directorio hogar del usuario (`os.UserHomeDir`).
    - Se limpia con `filepath.Clean`.
    - Debe existir en el sistema de archivos (`os.Stat`) y ser un directorio (`info.IsDir()`).
    - Se convierte a ruta absoluta limpia (`filepath.Abs` + `filepath.Clean`).
 2. **Abreviatura (`ValidAbbreviationVar` / `ValidAbbreviation`)**:
    - Se recorta con `strings.TrimSpace` y no puede ser vacía.
-   - No puede contener espacios (`strings.Contains(validAbbv, " ")`).
+   - No puede contener ningún carácter de espacio en blanco (`unicode.IsSpace`, incluidos espacios, tabulaciones, saltos de línea y espacios Unicode).
    - **No puede ser un número entero** (`strconv.Atoi` debe fallar), para evitar colisiones con el acceso por índice numérico.
 3. **Índice (`IsValidIndex`)**:
    - Debe parsearse como entero (`strconv.Atoi`) y estar en el rango `[0, len(gpaths)-1]`.
@@ -79,5 +80,5 @@ Al finalizar cualquiera de los 9 modos, `utils.UpdateGPaths` -> `gpath.SaveGPath
 ## Almacenamiento y respaldo
 
 - **Persistente**: `<os.UserConfigDir()>/goto/goto-paths.json` (en pruebas: `<os.UserConfigDir()>/goto/goto-run-testing/goto-paths.json`).
-- **Respaldo por defecto**: `<gotoPathsFile>.backup`. `BackupGPaths` falla si el archivo destino ya existe (nunca sobrescribe). `RestoreGPaths` rechaza directorios, decodifica el JSON con Sonic y guarda mediante `utils.UpdateGPaths` (aplicando `CheckRepeatedItems`).
-- **Temporal (`-t`)**: `<XDG_RUNTIME_DIR>/goto-cli/goto-paths.json` o respaldo `<os.TempDir()>/goto-cli-<uid>/goto-paths.json`.
+- **Respaldo por defecto**: `<gotoPathsFile>.backup`. `BackupGPaths` usa apertura exclusiva (`O_CREATE|O_EXCL`) y falla si el archivo destino ya existe (nunca sobrescribe ni sigue symlinks rotos). `RestoreGPaths` rechaza directorios, carga mediante `gpath.LoadGPathsFile`, valida cada `GotoPath` con `Valid()` y guarda mediante `utils.UpdateGPaths`.
+- **Temporal (`-t`)**: `<XDG_RUNTIME_DIR>/goto-cli/goto-paths.json` o respaldo `<os.TempDir()>/goto-cli-<uid>/goto-paths.json` (en pruebas: `goto-cli-testing` / `goto-cli-testing-<uid>`).

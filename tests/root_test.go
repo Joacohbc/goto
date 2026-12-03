@@ -232,24 +232,27 @@ func TestResolvePath(t *testing.T) {
 		_, cleanup := resetConfigFile(t, false)
 		defer cleanup()
 
-		tmpDir := t.TempDir()
-		oldCwd, _ := os.Getwd()
-		defer os.Chdir(oldCwd)
-		_ = os.Chdir(tmpDir)
-
-		targetDir := filepath.Join(tmpDir, "~")
-		if err := os.Mkdir(targetDir, 0755); err != nil {
+		fakeHome := t.TempDir()
+		subDir := filepath.Join(fakeHome, "docs")
+		if err := os.Mkdir(subDir, 0755); err != nil {
 			t.Fatal(err)
 		}
+		t.Setenv("HOME", fakeHome)
 
-		result, err := core.ResolvePath([]string{"~"}, false, false)
+		resultHome, err := core.ResolvePath([]string{"~"}, false, false)
 		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+			t.Fatalf("unexpected error for ~: %v", err)
+		}
+		if resultHome != fakeHome {
+			t.Errorf("expected %q, got %q", fakeHome, resultHome)
 		}
 
-		expectedAbs, _ := filepath.Abs(targetDir)
-		if result != expectedAbs {
-			t.Errorf("expected resolution to %q, got %q", expectedAbs, result)
+		resultSub, err := core.ResolvePath([]string{"~/docs"}, false, false)
+		if err != nil {
+			t.Fatalf("unexpected error for ~/docs: %v", err)
+		}
+		if resultSub != subDir {
+			t.Errorf("expected %q, got %q", subDir, resultSub)
 		}
 	})
 
