@@ -1,4 +1,4 @@
-# Arquitectura y decisiones (`D1–D7`)
+# Arquitectura y decisiones (`D1–D8`)
 
 ## Visión general y capas
 
@@ -42,11 +42,11 @@ sequenceDiagram
     participant S as Shell (alias.sh: goto())
     participant B as Binario Go (goto.bin)
     U->>S: goto docs / goto list
-    S->>B: OUTPUT=$("$GOTO_FILE" $@)
+    S->>B: OUTPUT=$("$GOTO_FILE" "$@")
     alt Ruta resuelta sin -q/-s
         B-->>S: stdout = "/abs/path", exit 2
-        S->>S: cd "$OUTPUT"
-        S-->>U: "Go to: /abs/path"
+        S->>S: command cd "$OUTPUT"
+        S-->>U: "Go to: /abs/path" (solo si stdout es TTY)
     else Error de validación o ejecución
         B-->>S: stdout/stderr = error, exit 1
         S-->>U: imprime "$OUTPUT", return 1
@@ -56,7 +56,7 @@ sequenceDiagram
     end
 ```
 
-`alias.sh` además define `alias cd="goto"`, `alias cdt="goto -t"` y carga `completion.bash` o `completion.zsh` si existen en `<configDir>`. En el archivo RC de la shell del usuario (`~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish`, `~/.profile`, `~/.tcshrc`, `~/.cshrc`, `~/.kshrc`), `goto init` administra un bloque delimitado por `# >>> goto initialize >>>` y `# <<< goto initialize <<<`.
+`alias.sh` además delega los usos nativos POSIX de `cd` (sin argumentos, `-`, `--`, `-P`, `-L`) directamente a `command cd "$@"`, define `alias cdt="goto -t"` y carga `completion.bash` o `completion.zsh` si existen en `<configDir>`. Salvo que se ejecute `goto init --no-cd-alias`, `alias.sh` define `alias cd="goto"` únicamente en terminales interactivas humanas (`[ -t 0 ] && [ -t 1 ]`, `TERM != "dumb"` y sin variables de opt-out/CI/agentes como `GOTO_NO_CD_ALIAS`, `CI`, `CLAUDECODE`, `CURSOR_AGENT`, `ANTIGRAVITY_AGENT`, `CODEX`, `AIDER` u `OPENCODE`). En el archivo RC de la shell del usuario (`~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish`, `~/.profile`, `~/.tcshrc`, `~/.cshrc`, `~/.kshrc`), `goto init` administra un bloque delimitado por `# >>> goto initialize >>>` y `# <<< goto initialize <<<`.
 
 ## Canal asíncrono de mensajes (`Notifier` / `MessageHandler`)
 
@@ -66,7 +66,7 @@ Definido en [src/core/messages.go](file:///home/joaco/projects/goto/src/core/mes
 - `src/core/` envuelve el canal en `core.NewNotifier(msgChan)` y envía eventos con niveles `Info`, `Success`, `Warning`, `Alert`. Si `msgChan == nil`, `Notify` es un no-op seguro.
 - `src/cmd/` **siempre** llama a `handler.CloseAndWait()` antes de evaluar `cobra.CheckErr(err)` para asegurar que todos los mensajes se impriman sin condiciones de carrera ni fugas de goroutines.
 
-## Decisiones de arquitectura (`D1–D7`)
+## Decisiones de arquitectura (`D1–D8`)
 
 - **D1 — Código de salida `2` como señal de cambio de directorio**: Se eligió `os.Exit(2)` en `runRoot` en lugar de prefijos de texto o `eval` sobre la salida del binario. Evita inyección de comandos en la shell y separa inequívocamente navegación (`2`), éxito informativo (`0`) y error (`1`).
 - **D2 — Separación estricta `src/cmd/` vs. `src/core/` con `Notifier`**: Mantener `src/core/` libre de Cobra y de `fmt.Print*` permite invocar la lógica de negocio directamente en pruebas y garantiza que la capa CLI controle todo el formato de salida.
@@ -75,3 +75,4 @@ Definido en [src/core/messages.go](file:///home/joaco/projects/goto/src/core/mes
 - **D5 — Almacén temporal seguro en `XDG_RUNTIME_DIR` con respaldo por UID**: Para soportar sesiones efímeras (`-t`) que desaparecen al reiniciar sin exponer archivos en `/tmp` compartido, `GetSecureTempFile` prioriza `XDG_RUNTIME_DIR/goto-cli` y recurre a `<TempDir>/goto-cli-<uid>`, verificando permisos `0700` con `os.Lstat` (véase [security.md](security.md)).
 - **D6 — Bloques centinela idempotentes en archivos RC de shell**: `goto init` y `uninstall.sh` operan entre `# >>> goto initialize >>>` y `# <<< goto initialize <<<` para permitir re-ejecuciones idempotentes y desinstalación limpia sin dañar el resto de la configuración del usuario.
 - **D7 — `src/cmd/*` excluido de la métrica de cobertura**: Tanto `check-coverage.sh` como `sonar-project.properties` excluyen `src/cmd/*` de la cobertura porque la capa de presentación es un adaptador delgado de Cobra que invoca `os.Exit`; la cobertura mide la lógica real en `src/core/`, `src/gpath/` y `src/utils/`.
+- **D8 — Activación condicionada de `alias cd="goto"` y delegación POSIX**: Sobrescribir `cd` incondicionalmente rompe agentes de código, scripts no interactivos y capturas de `stdout` (por prioridad de abreviaturas sobre carpetas locales y salida extra `Go to:`). Por ello `alias.sh` solo activa `alias cd="goto"` cuando stdin/stdout son TTY humanos fuera de agentes/CI (y permite omitirlo permanentemente con `goto init --no-cd-alias` o por sesión con `GOTO_NO_CD_ALIAS=1`), además de delegar `cd`, `cd -`, `cd --`, `cd -P` y `cd -L` mediante `command cd` para evitar recursión y mantener compatibilidad POSIX.

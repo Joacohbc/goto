@@ -118,3 +118,4 @@ goto -t temp
 *   `goto -q home` : Return quoted path.
 *   `goto -s home` : Return path with escaped spaces.
 *   `\cd ~/Documents` : Bypass alias to use standard `cd`.
+*   `goto init --no-cd-alias` : Initialize shell integration without overriding `cd` (the `cd` alias is also automatically skipped in non-TTY shells, CI, and coding agents, or when `GOTO_NO_CD_ALIAS=1` is set).

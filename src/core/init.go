@@ -10,7 +10,7 @@ import (
 )
 
 // InitializeConfig sets up the configuration directory, binary, and shell alias.
-func InitializeConfig(msgChan chan<- Message) error {
+func InitializeConfig(msgChan chan<- Message, noCdAlias bool) error {
 	notifier := NewNotifier(msgChan)
 	goos := runtime.GOOS
 	if goos == "windows" {
@@ -27,7 +27,7 @@ func InitializeConfig(msgChan chan<- Message) error {
 		return err
 	}
 
-	aliasFile, err := generateAliasFile(configDir, exePath, notifier)
+	aliasFile, err := generateAliasFile(configDir, exePath, noCdAlias, notifier)
 	if err != nil {
 		return err
 	}
@@ -76,40 +76,60 @@ func installBinary(configDir string, notifier *Notifier) (string, error) {
 	return exePath, nil
 }
 
-func generateAliasFile(configDir, exePath string, notifier *Notifier) (string, error) {
+func generateAliasFile(configDir, exePath string, noCdAlias bool, notifier *Notifier) (string, error) {
+	cdAliasBlock := `
+# Only alias cd to goto in interactive human terminals (skip agents, CI, and non-TTY shells)
+if [ -t 0 ] && [ -t 1 ] && [ "${TERM:-}" != "dumb" ] \
+    && [ -z "${GOTO_NO_CD_ALIAS:-}" ] && [ -z "${CI:-}" ] \
+    && [ -z "${CLAUDECODE:-}" ] && [ -z "${CURSOR_AGENT:-}" ] \
+    && [ -z "${ANTIGRAVITY_AGENT:-}" ] && [ -z "${CODEX:-}" ] \
+    && [ -z "${AIDER:-}" ] && [ -z "${OPENCODE:-}" ]; then
+    alias cd="goto"
+fi
+`
+	if noCdAlias {
+		cdAliasBlock = ""
+		notifier.Info("Skipped 'cd' alias generation (--no-cd-alias).")
+	}
+
 	aliasContent := fmt.Sprintf(`#!/bin/bash
 GOTO_FILE="%s"
 #GOTO FUNC
 goto() {
-    OUTPUT=$("$GOTO_FILE" $@)
+    if [ $# -eq 0 ] || [ "$1" = "-" ] || [ "$1" = "--" ] || [ "$1" = "-P" ] || [ "$1" = "-L" ]; then
+        command cd "$@"
+        return $?
+    fi
 
-    #If the return "2", the program return a gpath successfully
-    if [ $? -eq 2 ]; then
-        cd "$OUTPUT"
-        echo "Go to:" $OUTPUT
-    elif [ $? -eq 1 ]; then # If error exit with status 1
+    OUTPUT=$("$GOTO_FILE" "$@")
+    EXIT_CODE=$?
+
+    # If exit code is 2, the program returned a gpath successfully
+    if [ "$EXIT_CODE" -eq 2 ]; then
+        command cd "$OUTPUT" || return $?
+        if [ -t 1 ]; then
+            echo "Go to: $OUTPUT"
+        fi
+    elif [ "$EXIT_CODE" -eq 1 ]; then
         echo "$OUTPUT"
         return 1
     else
         echo "$OUTPUT"
     fi
 }
-
-#cd is change by goto function
-alias cd="goto"
-alias cdt="goto -t"
+%salias cdt="goto -t"
 
 # Source shell completions if they exist
-if [ -n "$BASH_VERSION" ]; then
+if [ -n "${BASH_VERSION:-}" ]; then
     if [ -f "%s/completion.bash" ]; then
         source "%s/completion.bash"
     fi
-elif [ -n "$ZSH_VERSION" ]; then
+elif [ -n "${ZSH_VERSION:-}" ]; then
     if [ -f "%s/completion.zsh" ]; then
         source "%s/completion.zsh"
     fi
 fi
-`, exePath, configDir, configDir, configDir, configDir)
+`, exePath, cdAliasBlock, configDir, configDir, configDir, configDir)
 
 	aliasFile := filepath.Join(configDir, "alias.sh")
 	err := os.WriteFile(aliasFile, []byte(aliasContent), 0644)

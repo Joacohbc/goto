@@ -21,11 +21,14 @@ var InitCmd = &cobra.Command{
 }
 
 func runInit(cmd *cobra.Command, args []string) {
+	noCdAlias, err := cmd.Flags().GetBool("no-cd-alias")
+	cobra.CheckErr(err)
+
 	handler := core.NewMessageHandler(func(msg core.Message) {
 		fmt.Println(msg.Content)
 	})
 
-	err := core.InitializeConfig(handler.Channel())
+	err = core.InitializeConfig(handler.Channel(), noCdAlias)
 	handler.CloseAndWait()
 
 	cobra.CheckErr(err)
@@ -81,5 +84,6 @@ func runInit(cmd *cobra.Command, args []string) {
 }
 
 func init() {
+	InitCmd.Flags().Bool("no-cd-alias", false, "Do not generate the 'alias cd=\"goto\"' override in alias.sh")
 	RootCmd.AddCommand(InitCmd)
 }

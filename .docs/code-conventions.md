@@ -20,7 +20,7 @@
 
 ## Regla de versionado (`VersionGoto`)
 
-- Siempre que se modifique código fuente dentro de `src/`, se **DEBE** actualizar la variable `VersionGoto` en [src/cmd/version.go](file:///home/joaco/projects/goto/src/cmd/version.go) (actualmente `var VersionGoto = "unknown"`, inyectada también en builds de release mediante `-ldflags="-X 'goto/src/cmd.VersionGoto=$VERSION'"`).
+- `VersionGoto` en [src/cmd/version.go](file:///home/joaco/projects/goto/src/cmd/version.go) se mantiene como `var VersionGoto = "unknown"` en el código fuente y se inyecta dinámicamente en compilaciones y releases mediante `-ldflags="-X 'goto/src/cmd.VersionGoto=$VERSION'"` (`build.sh` y `.github/workflows/release.yml`). No es necesario editar manualmente `src/cmd/version.go` en cada PR.
 
 ## Matriz de idiomas
 
