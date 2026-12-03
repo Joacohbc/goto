@@ -22,7 +22,7 @@ Todos los comandos aceptan la bandera persistente `-t` / `--temporal` para opera
 | `goto valid-paths` | `valid`, `check-paths`, `check` | Valida que cada ruta exista como directorio, que cada abreviatura sea válida y que no existan duplicados. | `All paths are valid <3` + exit `0` |
 | `goto backup` | — | Exporta el almacén actual a `-o`/`--output` (por defecto `<configDir>/goto-paths.json.backup`). Falla si el archivo destino ya existe. | `Backup complete from <src>` + exit `0` |
 | `goto restore` | — | Restaura el almacén desde `-i`/`--input` (por defecto `<configDir>/goto-paths.json.backup`). | `Restore complete in <dst>` + exit `0` |
-| `goto init` | — | Crea `<configDir>`, copia el binario a `<configDir>/goto.bin`, genera `alias.sh`, configura el bloque centinela en el RC de la shell y genera scripts de autocompletado (`bash`, `zsh`, `fish`). | Mensajes de progreso vía `Notifier` + exit `0` |
+| `goto init` | — | Crea `<configDir>`, copia el binario a `<configDir>/goto.bin`, genera `alias.sh`, configura el bloque centinela en el RC de la shell y genera scripts de autocompletado (`bash`, `zsh`, `fish`). Bandera `--no-cd-alias` para omitir `alias cd="goto"`. | Mensajes de progreso vía `Notifier` + exit `0` |
 | `goto update-goto` | — | Consulta el último release en GitHub (`Joacohbc/goto`), verifica versión semver, descarga el binario para `GOOS/GOARCH`, valida checksum `sha256:` y reemplaza el ejecutable actual. | Mensajes de progreso vía `Notifier` + exit `0` |
 | `goto version` | — | Imprime `Goto version is: <VersionGoto>`. | Versión + exit `0` |
 

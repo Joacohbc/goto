@@ -29,6 +29,7 @@ Definido en [src/core/self_update.go](file:///home/joaco/projects/goto/src/core/
 
 ## 4. Integración segura con la shell
 
-- `alias.sh` usa el protocolo de código de salida `2` en lugar de `eval`, pasando la salida entre comillas (`cd "$OUTPUT"`) para manejar rutas con espacios sin ejecutar código arbitrario.
+- `alias.sh` usa el protocolo de código de salida `2` en lugar de `eval`, pasando argumentos y salida entre comillas (`"$GOTO_FILE" "$@"`, `command cd "$OUTPUT"`) para manejar rutas con espacios sin ejecutar código arbitrario ni caer en recursión de alias.
+- `alias.sh` usa expansiones seguras bajo `set -u` (`${VAR:-}`), solo imprime `Go to: $OUTPUT` cuando `stdout` es un TTY (`[ -t 1 ]`) y solo habilita `alias cd="goto"` en terminales interactivas humanas (excluyendo shells sin TTY, CI y agentes de código, además del opt-out `GOTO_NO_CD_ALIAS=1` y la bandera `goto init --no-cd-alias`).
 - `configureShell` ([src/core/init.go](file:///home/joaco/projects/goto/src/core/init.go)) y `uninstall.sh` acotan sus ediciones a los delimitadores `# >>> goto initialize >>>` y `# <<< goto initialize <<<`, evitando corromper el resto del archivo RC del usuario.
 - Al modificar `alias.sh`, `install.sh` o `uninstall.sh`, mantener comillas dobles en expansiones de variables y `set -e` en los scripts de instalación/desinstalación.
