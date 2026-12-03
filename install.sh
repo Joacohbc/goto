@@ -24,7 +24,7 @@ mkdir -p "${INSTALL_DIR}"
 
 ASSET_NAME="goto-${OS_NAME}-${ARCH_NAME}"
 echo "Fetching latest release information..."
-RELEASE_JSON="$(curl -fsSL "https://api.github.com/repos/Joacohbc/goto/releases/latest")"
+RELEASE_JSON="$(curl --proto '=https' --tlsv1.2 -fsSL "https://api.github.com/repos/Joacohbc/goto/releases/latest")"
 
 LATEST_URL="$(printf '%s\n' "${RELEASE_JSON}" | grep '"browser_download_url"' | grep "${ASSET_NAME}\"" | cut -d '"' -f 4 | head -n 1)"
 if [[ -z "${LATEST_URL}" ]]; then
@@ -50,7 +50,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "Downloading Goto from ${LATEST_URL}..."
-curl -fsSL -o "${TMP_BIN}" "${LATEST_URL}"
+curl --proto '=https' --tlsv1.2 -fsSL -o "${TMP_BIN}" "${LATEST_URL}"
 
 if [[ -n "${EXPECTED_SHA256}" ]]; then
     echo "Verifying SHA-256 checksum..."
