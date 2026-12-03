@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"goto/src/core"
-	"goto/src/utils"
 
 	"github.com/spf13/cobra"
 )
@@ -51,18 +50,11 @@ goto delete-path --indx 2
 			cobra.CheckErr("you must specify only one flag to delete a gpath (Or Path or Abbreviation or Index)")
 		}
 
-		//If only one flags is passed and it is the temporary flags, return an error
-		if cmd.Flags().NFlag() == 1 && utils.TemporalFlagPassed(cmd) {
+		if cmd.Flags().NFlag() == 1 && TemporalFlagPassed(cmd) {
 			cobra.CheckErr("you must specify one flag to delete a gpath (Or Path or Abbreviation or Index)")
 		}
 
-		//If 2 flags are passed and none of these two is not the temporary flag
-		//it means that two flags were passed to identify the gpath
-		/*
-			2 flags to identify the gpath may cause an error to delete the path.
-			For example: -p /home/user -i 2, the index not match with the gpath, so delete one of the paths
-		*/
-		if cmd.Flags().NFlag() == 2 && !utils.TemporalFlagPassed(cmd) {
+		if cmd.Flags().NFlag() == 2 && !TemporalFlagPassed(cmd) {
 			cobra.CheckErr(fmt.Errorf("you must specify only one flag to delete a gpath (Or Path or Abbreviation or Index)"))
 		}
 	},
@@ -70,11 +62,11 @@ goto delete-path --indx 2
 }
 
 func runDelete(cmd *cobra.Command, _ []string) {
-	path, _ := cmd.Flags().GetString(utils.FlagPath)
-	abbv, _ := cmd.Flags().GetString(utils.FlagAbbreviation)
-	indx, _ := cmd.Flags().GetInt(utils.FlagIndex)
+	path, _ := cmd.Flags().GetString(FlagPath)
+	abbv, _ := cmd.Flags().GetString(FlagAbbreviation)
+	indx, _ := cmd.Flags().GetInt(FlagIndex)
 
-	deleted, err := core.DeletePath(path, abbv, indx, utils.TemporalFlagPassed(cmd))
+	deleted, err := core.DeletePath(path, abbv, indx, TemporalFlagPassed(cmd))
 	cobra.CheckErr(err)
 
 	fmt.Printf(msgPathDeleted, deleted.Path, deleted.Abbreviation)
@@ -83,11 +75,11 @@ func runDelete(cmd *cobra.Command, _ []string) {
 func init() {
 	RootCmd.AddCommand(DeleteCmd)
 
-	//Flags
-	DeleteCmd.Flags().StringP(utils.FlagPath, "p", "", "The Path to delete")
-	DeleteCmd.Flags().StringP(utils.FlagAbbreviation, "a", "", "The Abbreviation of the Path")
-	DeleteCmd.Flags().IntP(utils.FlagIndex, "i", -1, "The Index of the Path")
+	DeleteCmd.Flags().StringP(FlagPath, "p", "", "The Path to delete")
+	DeleteCmd.Flags().StringP(FlagAbbreviation, "a", "", "The Abbreviation of the Path")
+	DeleteCmd.Flags().IntP(FlagIndex, "i", -1, "The Index of the Path")
+	DeleteCmd.MarkFlagsMutuallyExclusive(FlagPath, FlagAbbreviation, FlagIndex)
 
-	_ = DeleteCmd.RegisterFlagCompletionFunc(utils.FlagAbbreviation, CompleteAbbreviationFlag)
-	_ = DeleteCmd.RegisterFlagCompletionFunc(utils.FlagPath, CompleteDirectoryFlag)
+	_ = DeleteCmd.RegisterFlagCompletionFunc(FlagAbbreviation, CompleteAbbreviationFlag)
+	_ = DeleteCmd.RegisterFlagCompletionFunc(FlagPath, CompleteDirectoryFlag)
 }

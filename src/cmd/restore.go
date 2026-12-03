@@ -27,18 +27,20 @@ goto restore -i /the/path/file.json.backup
 
 func runRestore(cmd *cobra.Command, _ []string) {
 
-	//Parse all flags  (if is not passed, have already a default value)
 	input, err := cmd.Flags().GetString("input")
 	cobra.CheckErr(err)
+	if input == "" {
+		input = utils.GetDefaultBackupFilePath()
+	}
 
-	cobra.CheckErr(core.RestoreGPaths(input, utils.TemporalFlagPassed(cmd)))
+	cobra.CheckErr(core.RestoreGPaths(input, TemporalFlagPassed(cmd)))
 
-	fmt.Printf("Restore complete in %s\n", utils.GetFilePath(utils.TemporalFlagPassed(cmd)))
+	fmt.Printf("Restore complete in %s\n", utils.GetFilePath(TemporalFlagPassed(cmd)))
 }
 
 func init() {
 	RootCmd.AddCommand(RestoreCmd)
 
 	//Flags
-	RestoreCmd.Flags().StringP("input", "i", utils.GetDefaultBackupFilePath(), "The ubication of the backup file")
+	RestoreCmd.Flags().StringP("input", "i", "", "The location of the backup file (defaults to <configDir>/goto-paths.json.backup)")
 }

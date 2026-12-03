@@ -3,7 +3,6 @@ package utils
 import (
 	"fmt"
 	"goto/src/gpath"
-	"log"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -17,6 +16,7 @@ var (
 	gotoPathsFile       string
 	tempGotoPathsFile   string
 	gotoPathsFileBackup string
+	initialized         bool
 )
 
 const (
@@ -28,10 +28,6 @@ const (
 	TEMP_DIR_NAME         = "goto-cli"
 	TESTING_TEMP_DIR_NAME = "goto-cli-testing"
 )
-
-func init() {
-	SetupConfigFile()
-}
 
 func isTestingEnv() bool {
 	return testing.Testing() || os.Getenv(TESTING_ENV_VAR) == TESTING_ENV_VAR_VALUE
@@ -47,10 +43,10 @@ func currentUID() string {
 	return "unknown"
 }
 
-func SetupConfigFile() {
+func resolveConfigPaths() error {
 	configPath, err := os.UserConfigDir()
 	if err != nil {
-		log.Fatalf("Failed to get user config dir: %v", err)
+		return fmt.Errorf("failed to get user config dir: %w", err)
 	}
 
 	configDir = filepath.Join(configPath, GOTO_FILE_DIR)
@@ -60,19 +56,37 @@ func SetupConfigFile() {
 
 	gotoPathsFile = filepath.Join(configDir, GOTO_FILE_NAME)
 	gotoPathsFileBackup = filepath.Clean(gotoPathsFile + ".backup")
+	return nil
+}
+
+func SetupConfigFile() error {
+	if err := resolveConfigPaths(); err != nil {
+		return err
+	}
 
 	if err := gpath.CreateGotoPathsFile(gotoPathsFile); err != nil {
-		log.Fatalf("Failed to create goto-paths file: %v", err)
+		return fmt.Errorf("failed to create goto-paths file: %w", err)
 	}
 
-	tempGotoPathsFile, err = GetSecureTempFile()
+	tempPath, err := GetSecureTempFile()
 	if err != nil {
-		log.Fatalf("Failed to get secure temp file: %v", err)
+		return fmt.Errorf("failed to get secure temp file: %w", err)
 	}
+	tempGotoPathsFile = tempPath
 
 	if err := gpath.CreateGotoPathsFile(tempGotoPathsFile); err != nil {
-		log.Fatalf("Failed to create temp goto-paths file: %v", err)
+		return fmt.Errorf("failed to create temp goto-paths file: %w", err)
 	}
+
+	initialized = true
+	return nil
+}
+
+func ensureInitialized() error {
+	if initialized {
+		return nil
+	}
+	return SetupConfigFile()
 }
 
 func GetSecureTempFile() (string, error) {
@@ -120,16 +134,25 @@ func createAndVerifySecureDir(dir string) (string, error) {
 }
 
 func UpdateGPaths(useTemporal bool, gpaths []gpath.GotoPath) error {
+	if err := ensureInitialized(); err != nil {
+		return err
+	}
 	return gpath.SaveGPathsFile(gpaths, GetFilePath(useTemporal))
 }
 
 func LoadGPaths(useTemporal bool) ([]gpath.GotoPath, error) {
+	if err := ensureInitialized(); err != nil {
+		return nil, err
+	}
 	gpaths := &[]gpath.GotoPath{}
 	err := gpath.LoadGPathsFile(gpaths, GetFilePath(useTemporal))
 	return *gpaths, err
 }
 
 func GetFilePath(useTemporal bool) string {
+	if !initialized {
+		_ = SetupConfigFile()
+	}
 	if useTemporal {
 		return tempGotoPathsFile
 	}
@@ -137,9 +160,15 @@ func GetFilePath(useTemporal bool) string {
 }
 
 func GetDefaultBackupFilePath() string {
+	if gotoPathsFileBackup == "" {
+		_ = resolveConfigPaths()
+	}
 	return gotoPathsFileBackup
 }
 
 func GetConfigDir() string {
+	if configDir == "" {
+		_ = resolveConfigPaths()
+	}
 	return configDir
 }

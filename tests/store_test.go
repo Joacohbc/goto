@@ -2,7 +2,6 @@ package tests
 
 import (
 	"errors"
-	"fmt"
 	"goto/src/gpath"
 	"goto/src/utils"
 	"os"
@@ -255,27 +254,31 @@ func TestStorage_Permissions(t *testing.T) {
 
 func TestStorage_TempDirIsFile(t *testing.T) {
 	uid := strconv.Itoa(os.Getuid())
-	if os.Getenv("TEST_STORAGE_TEMP_IS_FILE") == "1" {
-		dir := filepath.Join(os.TempDir(), utils.TESTING_TEMP_DIR_NAME+"-"+uid)
-		os.RemoveAll(dir)
-
-		f, err := os.Create(dir)
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
-		f.Close()
-		defer os.Remove(dir)
-
-		os.Unsetenv("XDG_RUNTIME_DIR")
-
-		utils.SetupConfigFile()
-		return
-	}
-	RunExpectedExit(t, "TestStorage_TempDirIsFile", "TEST_STORAGE_TEMP_IS_FILE")
-
 	dir := filepath.Join(os.TempDir(), utils.TESTING_TEMP_DIR_NAME+"-"+uid)
-	os.Remove(dir)
+	os.RemoveAll(dir)
+
+	f, err := os.Create(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	oldXDG := os.Getenv("XDG_RUNTIME_DIR")
+	defer func() {
+		os.Remove(dir)
+		if oldXDG != "" {
+			os.Setenv("XDG_RUNTIME_DIR", oldXDG)
+		} else {
+			os.Unsetenv("XDG_RUNTIME_DIR")
+		}
+		_ = utils.SetupConfigFile()
+	}()
+
+	os.Unsetenv("XDG_RUNTIME_DIR")
+
+	if err := utils.SetupConfigFile(); err == nil {
+		t.Error("Expected SetupConfigFile to return an error when temp dir path is a regular file")
+	}
 }
 
 func TestSaveGPathsFile_AtomicAndPermissions(t *testing.T) {

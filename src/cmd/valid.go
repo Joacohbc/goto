@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"goto/src/core"
-	"goto/src/utils"
 
 	"github.com/spf13/cobra"
 )
@@ -20,7 +19,7 @@ var ValidCmd = &cobra.Command{
 
 func runValid(cmd *cobra.Command, _ []string) {
 
-	cobra.CheckErr(core.ValidatePaths(utils.TemporalFlagPassed(cmd)))
+	cobra.CheckErr(core.ValidatePaths(TemporalFlagPassed(cmd)))
 
 	fmt.Println("All paths are valid <3")
 }

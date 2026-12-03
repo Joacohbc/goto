@@ -2,6 +2,7 @@ package tests
 
 import (
 	"bytes"
+	"goto/src/cmd"
 	"goto/src/utils"
 	"io"
 	"os"
@@ -14,14 +15,14 @@ import (
 
 // Helper to reset the temporal file before each test
 func resetConfigFile(t *testing.T, temporalDir bool) (*cobra.Command, func()) {
-	cmd := &cobra.Command{}
+	c := &cobra.Command{}
 
-	cmd.Flags().BoolP("temporal", "t", false, "")
+	c.Flags().BoolP("temporal", "t", false, "")
 	if temporalDir {
-		_ = cmd.Flags().Set("temporal", "true")
+		_ = c.Flags().Set("temporal", "true")
 	}
 
-	path := utils.GetFilePath(utils.TemporalFlagPassed(cmd))
+	path := utils.GetFilePath(cmd.TemporalFlagPassed(c))
 
 	dir := filepath.Dir(path)
 
@@ -29,9 +30,11 @@ func resetConfigFile(t *testing.T, temporalDir bool) (*cobra.Command, func()) {
 		t.Fatalf("Failed to reset config file: %v", err)
 	}
 
-	utils.SetupConfigFile()
+	if err := utils.SetupConfigFile(); err != nil {
+		t.Fatalf("Failed to setup config file: %v", err)
+	}
 
-	return cmd, func() {
+	return c, func() {
 		// If path is in a temp dir like /tmp, do not remove the directory, just the file
 		if dir == os.TempDir() || filepath.Clean(dir) == "/tmp" {
 			_ = os.Remove(path)

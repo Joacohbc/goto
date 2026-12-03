@@ -3,12 +3,10 @@ package cmd
 import (
 	"fmt"
 	"goto/src/core"
-	"goto/src/utils"
 
 	"github.com/spf13/cobra"
 )
 
-// SearchCmd represents the searchGPath command
 var SearchCmd = &cobra.Command{
 	Use:     "search-path",
 	Aliases: []string{"search", "find-path", "find"},
@@ -19,41 +17,42 @@ var SearchCmd = &cobra.Command{
 goto search --path ~/Documents
 goto search --abbv docs
 `,
+	Args:   cobra.NoArgs,
 	PreRun: preRunSearch,
 	Run:    runSearch,
 }
 
-func preRunSearch(cmd *cobra.Command, args []string) {
-
-	//If the number or flags are 0 or more than 2, return an error
+func preRunSearch(cmd *cobra.Command, _ []string) {
 	if cmd.Flags().NFlag() == 0 || cmd.Flags().NFlag() > 2 {
 		cobra.CheckErr("you must specify only one flag to find a gpath (Or Path or Abbreviation)")
 	}
 
-	//If only one flags is passed and it is the temporary flags, return an error
-	if cmd.Flags().NFlag() == 1 && utils.TemporalFlagPassed(cmd) {
+	if cmd.Flags().NFlag() == 1 && TemporalFlagPassed(cmd) {
 		cobra.CheckErr("you must specify one flag to find a gpath (Or Path or Abbreviation)")
+	}
+
+	if cmd.Flags().NFlag() == 2 && !TemporalFlagPassed(cmd) {
+		cobra.CheckErr("you must specify only one flag to find a gpath (Or Path or Abbreviation)")
 	}
 }
 
 func runSearch(cmd *cobra.Command, _ []string) {
-	path, _ := cmd.Flags().GetString(utils.FlagPath)
-	abbv, _ := cmd.Flags().GetString(utils.FlagAbbreviation)
+	path, _ := cmd.Flags().GetString(FlagPath)
+	abbv, _ := cmd.Flags().GetString(FlagAbbreviation)
 
-	idx, gpath, err := core.SearchPath(path, abbv, utils.TemporalFlagPassed(cmd))
+	idx, gp, err := core.SearchPath(path, abbv, TemporalFlagPassed(cmd))
 	cobra.CheckErr(err)
 
-	fmt.Printf("%v - %s\n", idx, gpath.String())
+	fmt.Printf("%v - %s\n", idx, gp.String())
 }
 
 func init() {
-	//Add this command to RootCommand
 	RootCmd.AddCommand(SearchCmd)
 
-	//Flags
-	SearchCmd.Flags().StringP(utils.FlagPath, "p", "", "The Path to delete")
-	SearchCmd.Flags().StringP(utils.FlagAbbreviation, "a", "", "The Abbreviation of the Path")
+	SearchCmd.Flags().StringP(FlagPath, "p", "", "The Path to search")
+	SearchCmd.Flags().StringP(FlagAbbreviation, "a", "", "The Abbreviation of the Path")
+	SearchCmd.MarkFlagsMutuallyExclusive(FlagPath, FlagAbbreviation)
 
-	_ = SearchCmd.RegisterFlagCompletionFunc(utils.FlagAbbreviation, CompleteAbbreviationFlag)
-	_ = SearchCmd.RegisterFlagCompletionFunc(utils.FlagPath, CompleteDirectoryFlag)
+	_ = SearchCmd.RegisterFlagCompletionFunc(FlagAbbreviation, CompleteAbbreviationFlag)
+	_ = SearchCmd.RegisterFlagCompletionFunc(FlagPath, CompleteDirectoryFlag)
 }
