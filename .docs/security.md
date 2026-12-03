@@ -21,11 +21,12 @@ Definido en `utils.GetSecureTempFile` y `createAndVerifySecureDir` ([src/utils/s
 
 Definido en [src/core/self_update.go](file:///home/joaco/projects/goto/src/core/self_update.go):
 
-- Consulta únicamente `https://api.github.com/repos/Joacohbc/goto/releases/latest` (HTTPS).
-- Selecciona el binario exacto `goto-<goos>-<goarch>` (o `.exe`) y verifica que la versión remota sea estrictamente superior (`IsNewerVersion`).
-- Descarga a `os.TempDir()` y limpia el archivo temporal con `defer os.Remove(tmpFilePath)`.
-- **Verificación de checksum**: cuando el asset de GitHub expone `digest`, exige el prefijo `sha256:` y compara el hash SHA-256 calculado en streaming contra el esperado (`VerifyDigest`). Cualquier formato desconocido o discrepancia aborta la actualización antes de tocar el binario instalado.
-- Resuelve enlaces simbólicos del ejecutable actual con `filepath.EvalSymlinks(currentExe)` antes de reemplazarlo (`os.Rename` con respaldo `CopyFile` si cruza sistemas de archivos) y aplica `0755`.
+- Consulta únicamente `https://api.github.com/repos/Joacohbc/goto/releases/latest` (HTTPS) mediante un `*http.Client` con timeout acotado (`30s` para la API, `2m` para descargas) y limita la lectura de la respuesta de la API con `io.LimitReader` (`1 MiB`).
+- Selecciona el binario exacto `goto-<goos>-<goarch>` (o `.exe`) y verifica que la versión remota sea estrictamente superior (`IsNewerVersion`), respetando precedencia SemVer para etiquetas de pre-lanzamiento (`-rc`, `-testing`) y metadatos de compilación (`+build`).
+- Exige el esquema **`https://`** en la URL de descarga del binario antes de realizar la petición o crear archivos locales.
+- Resuelve enlaces simbólicos del ejecutable actual con `filepath.EvalSymlinks(currentExe)` y descarga el nuevo binario en un archivo temporal privado en el **mismo directorio** mediante `os.CreateTemp(filepath.Dir(currentExe), ".goto-update-*")` (modo inicial `0600`), limpiándolo siempre con `defer os.Remove(tmpFilePath)` si algo falla.
+- **Verificación de checksum**: cuando el asset de GitHub expone `digest`, exige el prefijo `sha256:` y compara el hash SHA-256 calculado en streaming contra el esperado (`VerifyDigest`). Cualquier formato desconocido o discrepancia aborta la actualización antes de tocar el binario instalado. Si el `digest` está vacío, emite una advertencia explícita mediante `notifier.Warning(...)`.
+- Aplica permisos `0755` al archivo temporal verificando el error de `os.Chmod` y reemplaza el ejecutable de forma atómica con `os.Rename(tmpFilePath, currentExe)` (sin eliminar previamente el binario existente).
 
 ## 4. Integración segura con la shell
 
