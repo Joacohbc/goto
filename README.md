@@ -34,7 +34,7 @@ This script will automatically:
 
 *Note: After installation, restart your terminal or source your configuration file.*
 
-See [MANUAL-INSTALL.md](MANUAL-INSTALL.md) for manual setup.
+See [.docs/dev-environment.md](.docs/dev-environment.md#instalación-manual) for manual setup.
 
 ## Uninstallation
 

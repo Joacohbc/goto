@@ -1,0 +1,34 @@
+# Seguridad y endurecimiento
+
+Aunque **Goto** es una herramienta CLI local sin servicios de red expuestos, opera sobre el sistema de archivos, archivos RC de la shell y descargas de binarios ejecutables. Sus contratos de seguridad son obligatorios.
+
+## 1. Permisos de archivos de configuración
+
+- `gpath.SaveGPathsFile` ([src/gpath/store.go](file:///home/joaco/projects/goto/src/gpath/store.go)) escribe `goto-paths.json` con permisos estrictos **`0600`** (`os.OpenFile(..., 0600)`), asegurando que solo el usuario propietario pueda leer o modificar sus rutas.
+- Los respaldos generados por `BackupGPaths` utilizan `SaveGPathsFile`, heredando `0600`, y **rechazan sobrescribir** archivos existentes (`os.Stat`).
+
+## 2. Almacén temporal seguro contra ataques de enlaces simbólicos
+
+Definido en `utils.GetSecureTempFile` y `createAndVerifySecureDir` ([src/utils/storage.go](file:///home/joaco/projects/goto/src/utils/storage.go)):
+
+1. Prioriza `XDG_RUNTIME_DIR` (solo si es una ruta absoluta) creando `<XDG_RUNTIME_DIR>/goto-cli`.
+2. Si `XDG_RUNTIME_DIR` no está disponible, utiliza un directorio por usuario `<os.TempDir()>/goto-cli-<uid>`.
+3. Crea el directorio de forma atómica con `os.Mkdir(dir, 0700)`.
+4. **Verificación anti-symlink**: inspecciona el directorio con **`os.Lstat(dir)`** (nunca `os.Stat`) para garantizar que no es un enlace simbólico y que efectivamente es un directorio (`info.IsDir()`).
+5. **Verificación de permisos**: exige `info.Mode().Perm() == 0700`; si difiere, intenta corregirlo con `os.Chmod(dir, 0700)` y falla si no puede garantizarlo.
+
+## 3. Integridad en auto-actualización (`goto update-goto`)
+
+Definido en [src/core/self_update.go](file:///home/joaco/projects/goto/src/core/self_update.go):
+
+- Consulta únicamente `https://api.github.com/repos/Joacohbc/goto/releases/latest` (HTTPS).
+- Selecciona el binario exacto `goto-<goos>-<goarch>` (o `.exe`) y verifica que la versión remota sea estrictamente superior (`IsNewerVersion`).
+- Descarga a `os.TempDir()` y limpia el archivo temporal con `defer os.Remove(tmpFilePath)`.
+- **Verificación de checksum**: cuando el asset de GitHub expone `digest`, exige el prefijo `sha256:` y compara el hash SHA-256 calculado en streaming contra el esperado (`VerifyDigest`). Cualquier formato desconocido o discrepancia aborta la actualización antes de tocar el binario instalado.
+- Resuelve enlaces simbólicos del ejecutable actual con `filepath.EvalSymlinks(currentExe)` antes de reemplazarlo (`os.Rename` con respaldo `CopyFile` si cruza sistemas de archivos) y aplica `0755`.
+
+## 4. Integración segura con la shell
+
+- `alias.sh` usa el protocolo de código de salida `2` en lugar de `eval`, pasando la salida entre comillas (`cd "$OUTPUT"`) para manejar rutas con espacios sin ejecutar código arbitrario.
+- `configureShell` ([src/core/init.go](file:///home/joaco/projects/goto/src/core/init.go)) y `uninstall.sh` acotan sus ediciones a los delimitadores `# >>> goto initialize >>>` y `# <<< goto initialize <<<`, evitando corromper el resto del archivo RC del usuario.
+- Al modificar `alias.sh`, `install.sh` o `uninstall.sh`, mantener comillas dobles en expansiones de variables y `set -e` en los scripts de instalación/desinstalación.
