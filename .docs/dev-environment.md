@@ -24,7 +24,7 @@ go build -v ./src/...
 
 Para instalar Goto manualmente desde el código fuente sin usar `install.sh`:
 
-1. **Clonar y compilar** el binario (requiere Go 1.25):
+1. **Clonar y compilar** el binario (requiere Go 1.27):
    ```bash
    git clone https://github.com/Joacohbc/goto.git
    cd goto
@@ -51,5 +51,5 @@ Para instalar Goto manualmente desde el código fuente sin usar `install.sh`:
   - En tags `v*`, inyecta `VersionGoto=${github.ref_name}` mediante `-ldflags` y publica los artefactos en GitHub Releases con `softprops/action-gh-release@v2`.
 - **Calidad y cobertura (`.github/workflows/sonarqube-golang.yml`)**:
   - Se ejecuta en push/PR a `main` que modifiquen `src/**`, `tests/**` o `sonar-project.properties`.
-  - Usa Go `1.25`, ejecuta `go build -v ./src/...`, corre `go test -v -coverpkg=./src/... -coverprofile=coverage.out ./tests` y envía el reporte a SonarQube Cloud (cuando `SONAR_TOKEN` está definido).
+  - Usa Go `1.27`, ejecuta `go build -v ./src/...`, corre `go test -v -coverpkg=./src/... -coverprofile=coverage.out ./tests` y envía el reporte a SonarQube Cloud (cuando `SONAR_TOKEN` está definido).
   - `sonar-project.properties` excluye `**/*_test.go` del análisis fuente y `src/cmd/*` de la cobertura.

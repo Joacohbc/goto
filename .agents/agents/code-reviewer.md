@@ -11,7 +11,7 @@ You review changes in `goto` against `AGENTS.md` and the `.docs/` files governin
 2. **Architectural Boundaries & Contracts**:
    - Zero business logic in `src/cmd/`.
    - Zero direct prints (`fmt.Print*`, `fmt.Fprint*`, `log.Print*`) in `src/core/` — must use `core.Notifier` + `handler.CloseAndWait()` before `cobra.CheckErr`.
-   - Zero new dependencies in `go.mod` (strictly Go 1.25 + existing `cobra`/`sonic`).
+   - Zero new dependencies in `go.mod` (strictly Go 1.27 + existing `cobra`/`sonic`).
    - `VersionGoto` in `src/cmd/version.go` updated whenever `src/` is modified.
 3. **Security & Filesystem Safety**: `0600` on `goto-paths.json`/backups, `os.Lstat` + `0700` on temp dir, `BackupGPaths` no-overwrite, `sha256:` verification in `self_update.go`, quoted variables in shell scripts.
 4. **Code Design (`hbc-code-design`)**: clear domain names, flat control flow (guard clauses, max 2 nesting levels), no unnecessary abstractions or drive-by refactors.

@@ -14,7 +14,7 @@ Read-only by default. Be constructively critical (anti-sycophancy): surface real
    - `.docs/architecture.md` (layer boundaries, Exit Code 2 protocol, `Notifier`, decisions `D1..D7`)
    - `.docs/domain-model.md` (`GotoPath`, validation invariants, resolution precedence, update modes)
    - `.docs/security.md` (file permissions, temp dir symlink safety, self-update integrity, shell quoting)
-   - `.docs/code-conventions.md` (Go 1.25, zero new dependencies, `VersionGoto`)
+   - `.docs/code-conventions.md` (Go 1.27, zero new dependencies, `VersionGoto`)
 2. **Evaluate across 4 axes**:
    - **Product & CLI Fit**: Does it fit Goto's minimalist, fast CLI ethos, or duplicate/contradict existing commands or flags?
    - **Architectural & Invariant Cost**: Does it violate `D1..D7`, require a forbidden new dependency in `go.mod`, break `src/core/` framework independence, or break the Exit Code 2 shell wrapper?

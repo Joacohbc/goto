@@ -2,7 +2,7 @@
 
 ## Estándares de lenguaje y dependencias
 
-- **Versión de Go**: usar estrictamente **Go 1.25** (`go.mod`).
+- **Versión de Go**: usar estrictamente **Go 1.27** (`go.mod`).
 - **Cero dependencias nuevas**: utilizar exclusivamente la biblioteca estándar de Go y las dependencias existentes en `go.mod` (`github.com/spf13/cobra` y `github.com/bytedance/sonic`).
 - **Consistencia de diseño (`hbc-code-design`)**:
   - Código autoexplicativo con nombres claros que reflejen el dominio (`GotoPath`, `ResolvePath`, `CheckRepeatedItems`, `IsValidIndex`).

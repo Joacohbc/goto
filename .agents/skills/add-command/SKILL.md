@@ -9,7 +9,7 @@ Use whenever adding a new subcommand, changing flags/aliases, or adjusting CLI b
 
 ## 1. Entry Architectural Rules
 - **Strict layer split**: Business logic lives in `src/core/<feature>.go` (zero Cobra imports, zero `fmt.Print*`/`fmt.Fprint*`/`log.Print*`). Cobra wiring, flag parsing, exit codes, and output formatting live in `src/cmd/<feature>.go`.
-- **Zero new dependencies**: Use only Go 1.25 stdlib, `github.com/spf13/cobra`, and `github.com/bytedance/sonic`.
+- **Zero new dependencies**: Use only Go 1.27 stdlib, `github.com/spf13/cobra`, and `github.com/bytedance/sonic`.
 - **Exit Code 2 safety**: Only `runRoot` (without `-q`/`-s`) may call `os.Exit(2)`. All other subcommands exit `0` on success and `1` on error (via `cobra.CheckErr`).
 
 ## 2. Step-by-Step Contract

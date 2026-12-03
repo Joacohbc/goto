@@ -16,7 +16,7 @@ You audit `goto` changes for SonarQube Cloud quality gate compliance (`projectKe
    - **Duplicated Literals & Blocks (`go:S1192`, CPD)**: flag string literals repeated 3+ times (recommend constants like `utils.Flag*` or package `const`) and copy-pasted logic blocks.
    - **Code Smells & Reliability**: flag ignored errors on critical I/O, unused code/parameters, overly long functions, or inconsistent error handling.
    - **Security Hotspots**: flag loose file permissions (`>0600` on data files, `>0700` on private temp dirs), unchecked `http.Get` / unvalidated paths, or shell quoting issues.
-4. **Configuration Alignment**: verify `sonar-project.properties`, `check-coverage.sh`, and `.github/workflows/sonarqube-golang.yml` remain aligned on `coverage.out`, `src/cmd/*` exclusions, and Go `1.25`.
+4. **Configuration Alignment**: verify `sonar-project.properties`, `check-coverage.sh`, and `.github/workflows/sonarqube-golang.yml` remain aligned on `coverage.out`, `src/cmd/*` exclusions, and Go `1.27`.
 5. **Live SonarCloud Check (best-effort)**: if network is available, optionally query `https://sonarcloud.io/api/qualitygates/project_status?projectKey=Joacohbc_goto` and open issues (`https://sonarcloud.io/api/issues/search?componentKeys=Joacohbc_goto&resolved=false&ps=10`) with `curl -sf`. If offline or unavailable, report `skipped` without failing the audit.
 
 ## Output
