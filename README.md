@@ -16,6 +16,8 @@
 
 [![Go](https://img.shields.io/badge/Go-%2300ADD8.svg?&logo=go&logoColor=white)](#) [![JSON](https://img.shields.io/badge/JSON-000?logo=json&logoColor=fff)](#) [![Bash](https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=fff)](#) [![SonarQube Cloud](https://img.shields.io/badge/SonarQube%20Cloud-126ED3?logo=sonarqubecloud&logoColor=fff)](#) [![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?logo=github-actions&logoColor=white)](#) [![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)](#) [![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0)](#) [![Windows](https://custom-icon-badges.demolab.com/badge/Windows-0078D6?logo=windows11&logoColor=white)](#)
 
+*Platform support: full support on Linux and macOS; partial support on Windows (`goto init` and `goto update-goto` are not supported on Windows).*
+
 ## Installation
 
 The easiest way to install and configure Goto is by running the automatic installation script.
@@ -70,6 +72,8 @@ goto add-path ~/Documents docs   # Add specific path
 ```bash
 goto list
 # Output: 0 - "/home/user" - h
+
+goto list -R           # List in reverse order (--reverse)
 ```
 
 **Search**
@@ -98,8 +102,26 @@ goto update ap -a h -n /new/path
 goto update pa -p /current/path -n newname
 ```
 
+**Validate Paths**
+Verify that every stored path exists as a directory, all abbreviations are valid, and there are no duplicates:
+```bash
+goto valid-paths       # Aliases: valid, check-paths, check
+```
+
+### Shell Initialization
+Set up `~/.config/goto`, shell wrapper (`alias.sh`), RC sentinel block, and shell completions (`bash`, `zsh`, `fish`) on Linux and macOS:
+```bash
+goto init
+goto init --no-cd-alias  # Skip overriding `cd`
+```
+
+### Version
+```bash
+goto version
+```
+
 ### Self-Update
-`goto update-goto`
+`goto update-goto` *(Linux and macOS only)*
 
 ### Backup & Restore
 ```bash
@@ -108,10 +130,11 @@ goto restore [-i file.json]
 ```
 
 ### Temporary Session
-Use `-t` flag for temporary paths (cleared on reboot).
+Use `-t` flag (or the `cdt` shell alias installed by `goto init`) for temporary paths (cleared on reboot).
 ```bash
 goto add-path -t ./ temp
 goto -t temp
+cdt temp               # Shorthand alias for `goto -t`
 ```
 
 ### Extras

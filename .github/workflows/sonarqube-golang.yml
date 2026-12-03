@@ -1,4 +1,5 @@
 name: Build
+
 on:
   push:
     branches:
@@ -6,13 +7,20 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'go.mod'
+      - 'go.sum'
       - 'sonar-project.properties'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'go.mod'
+      - 'go.sum'
       - 'sonar-project.properties'
+
+permissions:
+  contents: read
 
 jobs:
   sonarqube:
@@ -21,18 +29,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 
+          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: 'go.mod'
 
-      - name: Buiild Source Code
+      - name: Vet Source Code
+        run: go vet ./...
+
+      - name: Build Source Code
         run: go build -v ./src/...
-      
+
       - name: Run Tests and Generate Coverage
-        run: go test -v -coverpkg=./src/... -coverprofile=coverage.out ./tests
+        run: go test -v -coverpkg=./src/... -coverprofile=coverage.out ./src/... ./tests
 
       - name: SonarQube Scan
         if: env.SONAR_TOKEN != ''
