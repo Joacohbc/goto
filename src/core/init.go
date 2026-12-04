@@ -121,9 +121,17 @@ fi
 	aliasContent := fmt.Sprintf(`#!/bin/bash
 GOTO_FILE=%s
 #GOTO FUNC
+_goto_cd() {
+    if [ -n "${ZSH_VERSION:-}" ]; then
+        builtin cd "$@"
+    else
+        command cd "$@"
+    fi
+}
+
 goto() {
     if [ $# -eq 0 ] || [ "$1" = "-" ] || [ "$1" = "--" ] || [ "$1" = "-P" ] || [ "$1" = "-L" ]; then
-        command cd "$@"
+        _goto_cd "$@"
         return $?
     fi
 
@@ -132,7 +140,7 @@ goto() {
 
     # If exit code is 2, the program returned a gpath successfully
     if [ "$EXIT_CODE" -eq 2 ]; then
-        command cd -- "$OUTPUT" || return $?
+        _goto_cd -- "$OUTPUT" || return $?
         if [ -t 1 ]; then
             echo "Go to: $OUTPUT"
         fi
