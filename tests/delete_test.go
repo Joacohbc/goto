@@ -155,3 +155,28 @@ func TestDeletePathNotFound(t *testing.T) {
 		t.Error("Expected error when deleting non-existent path")
 	}
 }
+
+func TestDeleteLastRemainingEntryFails(t *testing.T) {
+	_, cleanup := resetConfigFile(t, false)
+	defer cleanup()
+
+	// Default config has 2 entries ("h" and "config"); delete first, then deleting the last must fail
+	if _, err := core.DeletePath("", "config", -1, false); err != nil {
+		t.Fatalf("unexpected error deleting first entry: %v", err)
+	}
+	if _, err := core.DeletePath("", "h", -1, false); err == nil {
+		t.Error("Expected error when deleting the last remaining entry")
+	}
+}
+
+func TestDeleteInvalidPathAndTemporal(t *testing.T) {
+	_, cleanup := resetConfigFile(t, true)
+	defer cleanup()
+
+	if _, err := core.DeletePath("/non/existent/delete/dir", "", -1, true); err == nil {
+		t.Error("Expected error for invalid path in DeletePath")
+	}
+	if _, err := core.DeletePath("", "123", -1, true); err == nil {
+		t.Error("Expected error for numeric abbreviation in DeletePath")
+	}
+}
