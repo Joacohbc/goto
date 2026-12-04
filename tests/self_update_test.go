@@ -683,6 +683,105 @@ func TestUpdateBinary(t *testing.T) {
 			t.Errorf("expected missing asset error, got: %v", err)
 		}
 	})
+
+	t.Run("default platform and executable resolution on already up to date", func(t *testing.T) {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			release := core.GitHubRelease{TagName: "v1.0.0"}
+			_ = json.NewEncoder(w).Encode(release)
+		}))
+		defer server.Close()
+
+		msgChan := make(chan core.Message, 10)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL: server.URL,
+			HTTPClient: server.Client(),
+		})
+		close(msgChan)
+		if err != nil {
+			t.Fatalf("expected nil when already up to date, got: %v", err)
+		}
+	})
+
+	t.Run("download failure when asset returns 500", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		fakeExe := filepath.Join(tmpDir, "goto")
+		if err := os.WriteFile(fakeExe, []byte("old"), 0700); err != nil {
+			t.Fatal(err)
+		}
+
+		var serverURL string
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/download/goto-linux-amd64" {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			release := core.GitHubRelease{
+				TagName: "v2.0.0",
+				Assets: []core.GitHubAsset{
+					{Name: "goto-linux-amd64", BrowserDownloadURL: serverURL + "/download/goto-linux-amd64"},
+				},
+			}
+			_ = json.NewEncoder(w).Encode(release)
+		}))
+		defer server.Close()
+		serverURL = server.URL
+
+		msgChan := make(chan core.Message, 10)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL:     server.URL,
+			HTTPClient:     server.Client(),
+			ExecutablePath: fakeExe,
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+		})
+		close(msgChan)
+		if err == nil || !strings.Contains(err.Error(), "failed to download") {
+			t.Errorf("expected download failure error, got: %v", err)
+		}
+		assertNoTempArtifacts(t, tmpDir)
+	})
+
+	t.Run("non-existent executable path fails EvalSymlinks", func(t *testing.T) {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			release := core.GitHubRelease{
+				TagName: "v2.0.0",
+				Assets: []core.GitHubAsset{
+					{Name: "goto-linux-amd64", BrowserDownloadURL: "https://example.com/goto-linux-amd64"},
+				},
+			}
+			_ = json.NewEncoder(w).Encode(release)
+		}))
+		defer server.Close()
+
+		msgChan := make(chan core.Message, 10)
+		err := core.UpdateBinaryWithOptions(msgChan, "v1.0.0", core.UpdateOptions{
+			APIBaseURL:     server.URL,
+			HTTPClient:     server.Client(),
+			ExecutablePath: filepath.Join(t.TempDir(), "does-not-exist"),
+			GOOS:           "linux",
+			GOARCH:         "amd64",
+		})
+		close(msgChan)
+		if err == nil {
+			t.Error("expected error for non-existent executable path")
+		}
+	})
+
+	t.Run("DownloadFileWithClient nil client rejects non-HTTPS", func(t *testing.T) {
+		err := core.DownloadFileWithClient(filepath.Join(t.TempDir(), "out"), "http://127.0.0.1/bin", nil)
+		if err == nil || !strings.Contains(err.Error(), "must use https") {
+			t.Errorf("expected HTTPS error, got: %v", err)
+		}
+	})
+
+	t.Run("GetLatestReleaseWithOptions rejects unreachable host", func(t *testing.T) {
+		_, err := core.GetLatestReleaseWithOptions(core.UpdateOptions{
+			APIBaseURL: "http://127.0.0.1:1",
+		})
+		if err == nil {
+			t.Error("expected error for unreachable API server")
+		}
+	})
 }
 
 func TestGitHubTypes(t *testing.T) {

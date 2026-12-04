@@ -448,3 +448,46 @@ func TestInitializeConfig_FreshDirAndRC(t *testing.T) {
 		t.Errorf("expected alias.sh to be created: %v", err)
 	}
 }
+
+func TestInitializeConfig_InvertedSentinelsAndBlockedConfigDir(t *testing.T) {
+	tmpHome := t.TempDir()
+	t.Setenv("HOME", tmpHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmpHome, "xdg"))
+	t.Setenv("SHELL", "/bin/bash")
+
+	defer func() {
+		_ = utils.SetupConfigFile()
+	}()
+	_ = utils.SetupConfigFile()
+
+	// Inverted sentinels in .bashrc should fall back to appending cleanly
+	rcPath := filepath.Join(tmpHome, ".bashrc")
+	inverted := "# <<< goto initialize <<<\n# >>> goto initialize >>>\n"
+	if err := os.WriteFile(rcPath, []byte(inverted), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	msgChan := make(chan core.Message, 100)
+	if err := core.InitializeConfig(msgChan, false); err != nil {
+		t.Fatalf("InitializeConfig with inverted sentinels failed: %v", err)
+	}
+
+	info, err := os.Stat(rcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Errorf("expected RC permissions 0600 preserved, got %o", info.Mode().Perm())
+	}
+
+	// Blocked config dir (parent is a regular file) should fail cleanly
+	blocker := filepath.Join(tmpHome, "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", blocker)
+	_ = utils.SetupConfigFile()
+	if err := core.InitializeConfig(msgChan, false); err == nil {
+		t.Error("expected error when config dir cannot be created under a regular file")
+	}
+}
