@@ -267,8 +267,10 @@ func TestInitializeConfig_AliasScriptBehavior(t *testing.T) {
 	requiredSnippets := []string{
 		`OUTPUT=$("$GOTO_FILE" "$@")`,
 		`EXIT_CODE=$?`,
+		`builtin cd "$@"`,
 		`command cd "$@"`,
-		`command cd -- "$OUTPUT" || return $?`,
+		`_goto_cd "$@"`,
+		`_goto_cd -- "$OUTPUT" || return $?`,
 		`[ -t 1 ]`,
 		`GOTO_NO_CD_ALIAS`,
 		`CLAUDECODE`,
@@ -413,6 +415,29 @@ pwd
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("bash failed: %v\n%s", err, string(out))
+		}
+		if strings.TrimSpace(string(out)) != dirWithSpaces {
+			t.Errorf("expected %q, got %q", dirWithSpaces, strings.TrimSpace(string(out)))
+		}
+	})
+
+	t.Run("zsh uses builtin cd without command-not-found error", func(t *testing.T) {
+		zshPath, err := exec.LookPath("zsh")
+		if err != nil {
+			t.Skip("zsh not installed")
+		}
+		script := `
+source "$1"
+GOTO_FILE="$2"
+alias cd="goto"
+eval 'cd "space dir"'
+pwd
+eval 'cd - >/dev/null'
+`
+		cmd := exec.Command(zshPath, "-f", "-c", script, "_", aliasPath, mockBin)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("zsh failed: %v\n%s", err, string(out))
 		}
 		if strings.TrimSpace(string(out)) != dirWithSpaces {
 			t.Errorf("expected %q, got %q", dirWithSpaces, strings.TrimSpace(string(out)))

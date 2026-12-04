@@ -31,7 +31,7 @@ Definido en [src/core/self_update.go](file:///home/joaco/projects/goto/src/core/
 
 ## 4. Integración segura con la shell
 
-- `alias.sh` usa el protocolo de código de salida `2` en lugar de `eval`, pasando argumentos y salida entre comillas (`"$GOTO_FILE" "$@"`, `command cd "$OUTPUT"`) para manejar rutas con espacios sin ejecutar código arbitrario ni caer en recursión de alias.
+- `alias.sh` usa el protocolo de código de salida `2` en lugar de `eval`, pasando argumentos y salida entre comillas (`"$GOTO_FILE" "$@"`, `_goto_cd -- "$OUTPUT"`, usando `builtin cd` en Zsh y `command cd` en Bash/POSIX) para manejar rutas con espacios sin ejecutar código arbitrario ni caer en recursión de alias.
 - `alias.sh` usa expansiones seguras bajo `set -u` (`${VAR:-}`), solo imprime `Go to: $OUTPUT` cuando `stdout` es un TTY (`[ -t 1 ]`) y solo habilita `alias cd="goto"` en terminales interactivas humanas (excluyendo shells sin TTY, CI y agentes de código, además del opt-out `GOTO_NO_CD_ALIAS=1` y la bandera `goto init --no-cd-alias`).
 - `configureShell` ([src/core/init.go](file:///home/joaco/projects/goto/src/core/init.go)) y `uninstall.sh` acotan sus ediciones a los delimitadores `# >>> goto initialize >>>` y `# <<< goto initialize <<<`, preservando los permisos originales del archivo RC y escapando las rutas con comillas simples (`shellQuote`).
 - `install.sh`, `uninstall.sh` y `build.sh` usan `set -euo pipefail`, comillas dobles en expansiones de variables y `install.sh` descarga con `curl -fsSL` verificando el digest `sha256:` cuando el release lo expone.

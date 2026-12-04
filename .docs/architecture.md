@@ -45,7 +45,7 @@ sequenceDiagram
     S->>B: OUTPUT=$("$GOTO_FILE" "$@")
     alt Ruta resuelta sin -q/-s
         B-->>S: stdout = "/abs/path", exit 2
-        S->>S: command cd "$OUTPUT"
+        S->>S: _goto_cd -- "$OUTPUT" (builtin cd en Zsh, command cd en Bash/POSIX)
         S-->>U: "Go to: /abs/path" (solo si stdout es TTY)
     else Error de validación o ejecución
         B-->>S: stdout/stderr = error, exit 1
@@ -56,7 +56,7 @@ sequenceDiagram
     end
 ```
 
-`alias.sh` además delega los usos nativos POSIX de `cd` (sin argumentos, `-`, `--`, `-P`, `-L`) directamente a `command cd "$@"`, define `alias cdt="goto -t"` y carga `completion.bash` o `completion.zsh` si existen en `<configDir>`. Salvo que se ejecute `goto init --no-cd-alias`, `alias.sh` define `alias cd="goto"` únicamente en terminales interactivas humanas (`[ -t 0 ] && [ -t 1 ]`, `TERM != "dumb"` y sin variables de opt-out/CI/agentes como `GOTO_NO_CD_ALIAS`, `CI`, `CLAUDECODE`, `CURSOR_AGENT`, `ANTIGRAVITY_AGENT`, `CODEX`, `AIDER` u `OPENCODE`). En el archivo RC de la shell del usuario (`~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish`, `~/.profile`, `~/.tcshrc`, `~/.cshrc`, `~/.kshrc`), `goto init` administra un bloque delimitado por `# >>> goto initialize >>>` y `# <<< goto initialize <<<`.
+`alias.sh` además delega los usos nativos POSIX de `cd` (sin argumentos, `-`, `--`, `-P`, `-L`) directamente a `_goto_cd "$@"` (`builtin cd` en Zsh —donde `command cd` busca un binario externo en `$PATH`— y `command cd` en Bash/POSIX), define `alias cdt="goto -t"` y carga `completion.bash` o `completion.zsh` si existen en `<configDir>`. Salvo que se ejecute `goto init --no-cd-alias`, `alias.sh` define `alias cd="goto"` únicamente en terminales interactivas humanas (`[ -t 0 ] && [ -t 1 ]`, `TERM != "dumb"` y sin variables de opt-out/CI/agentes como `GOTO_NO_CD_ALIAS`, `CI`, `CLAUDECODE`, `CURSOR_AGENT`, `ANTIGRAVITY_AGENT`, `CODEX`, `AIDER` u `OPENCODE`). En el archivo RC de la shell del usuario (`~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish`, `~/.profile`, `~/.tcshrc`, `~/.cshrc`, `~/.kshrc`), `goto init` administra un bloque delimitado por `# >>> goto initialize >>>` y `# <<< goto initialize <<<`.
 
 ## Canal asíncrono de mensajes (`Notifier` / `MessageHandler`)
 
